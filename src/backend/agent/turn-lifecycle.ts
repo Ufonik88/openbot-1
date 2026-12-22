@@ -7,6 +7,7 @@ import {
   type AgentStepActivity,
   type AgentSummary,
   agentProviderDescriptor,
+  agentStepActivity,
   type BrowserControlState,
   type BrowserTab,
   CONVERSATION_PLAN_ITEM_TYPE,
@@ -97,6 +98,7 @@ import {
   routineResultSummary,
   shownFileNames,
   skippedFormLine,
+  waitsForApproval,
 } from "./finish-check";
 import { readCapturedSteps } from "./handoff-tool-steps";
 import type { ImageGenRuntime } from "./image-gen-runtime";
@@ -403,7 +405,7 @@ export interface TurnHooks {
   poolHasOtherAccount(agentId: string): boolean;
   poolMovesOffAccount(agentId: string): boolean;
   mayContinueOnBackup(agentId: string): boolean;
-  requeueChannelDelivery(deliveryId: string, continueWork?: boolean): Effect.Effect<boolean>;
+  requeueChannelDelivery(deliveryId: string, continueWork?: boolean, backupWait?: boolean): Effect.Effect<boolean>;
   keepChannelDelivery(
     deliveryId: string,
     costUsd: number | null,
@@ -600,6 +602,7 @@ export class TurnLifecycle {
   readonly #deliveryStarts = new Map<string, DeliveryStart>();
   readonly #turnTimings = new Map<string, TurnTiming>();
   readonly #limitedTurns = new Map<string, number | null>();
+  readonly #backupWaitTurns = new Set<string>();
   readonly #failoverTurns = new Map<string, HeldProviderError>();
   readonly #compactionFailures = new Map<string, HeldProviderError & { stalled?: true; loop?: true; exited?: true }>();
   readonly #compactionDeadlines = new Map<string, NodeJS.Timeout>();
@@ -957,6 +960,7 @@ export class TurnLifecycle {
     this.#capacityNotices.clear();
     this.#retryNotices.clear();
     this.#limitedTurns.clear();
+    this.#backupWaitTurns.clear();
     this.#unreadReports.clear();
     this.#selfStartedOrigins.clear();
     this.#lastResults.clear();
@@ -1432,6 +1436,13 @@ export class TurnLifecycle {
           });
           return null;
         }
+        if (result.verdict === "continue" && waitsForApproval(result)) {
+          logger.info("The agent asked the user to approve its plan, so the request waits for the user.", {
+            agentId,
+            turnId,
+          });
+          return null;
+        }
         const gap = finishCheckGap(result);
         if (gap === null || !userTurn || !namesRoutineOnlyTool(gap)) return gap;
         logger.info("A finish check asked for a routine-only tool in a user's request, so the request ends.", {
@@ -1670,7 +1681,7 @@ export class TurnLifecycle {
       return false;
     }
     if (this.#noUpdateTurns.has(turnId) && this.#quietResultTurn(snapshot, turnId, deliveries)) {
-      logger.info("A turn for a teammate result ended quietly after the agent asked for no update.", {
+      logger.info("A turn for a result ended quietly after the agent asked for no update.", {
         agentId,
         turnId,
         provider: source.provider,
@@ -1794,6 +1805,12 @@ export class TurnLifecycle {
           this.#mailbox.heldRequestIdsOf(delivery.messageId).length === 0 &&
           this.#mailbox.requesterIds(delivery.messageId).length === 0,
       )
+    );
+  }
+
+  #skippableTaskReports(deliveries: readonly DeliveryContext[]): boolean {
+    return (
+      deliveries.length > 0 && deliveries.every(({ delivery }) => this.#mailbox.isSkippableTaskReport(delivery.id))
     );
   }
 
@@ -1958,10 +1975,10 @@ export class TurnLifecycle {
     );
   }
 
-  #channelsKeepDeliveries(deliveries: readonly DeliveryContext[]): Effect.Effect<boolean> {
+  #channelsKeepDeliveries(deliveries: readonly DeliveryContext[], backupWait = false): Effect.Effect<boolean> {
     return Effect.gen({ self: this }, function* () {
       for (const { delivery, channelId } of deliveries)
-        if (channelId && !(yield* this.#hooks.requeueChannelDelivery(delivery.id, true))) return false;
+        if (channelId && !(yield* this.#hooks.requeueChannelDelivery(delivery.id, true, backupWait))) return false;
       return true;
     });
   }
@@ -2723,9 +2740,10 @@ export class TurnLifecycle {
           this.#conversation.publicThreadId(agentId, threadId),
           turnId,
           detail,
-          null,
+          agentStepActivity(getString(params, "activity") ?? undefined),
           null,
           retry,
+          isRecord(params) && params.running === true,
         );
         return;
       }
@@ -2741,7 +2759,10 @@ export class TurnLifecycle {
       case USAGE_LIMIT_METHOD: {
         const turnId = getString(params, "turnId");
         const resetsAt = isRecord(params) && typeof params.resetsAt === "number" ? params.resetsAt : null;
-        if (turnId && this.#runningTurns.has(turnId)) this.#limitedTurns.set(turnId, resetsAt);
+        if (turnId && this.#runningTurns.has(turnId)) {
+          this.#limitedTurns.set(turnId, resetsAt);
+          this.#backupWaitTurns.delete(turnId);
+        }
         return;
       }
       case "error":
@@ -2870,9 +2891,12 @@ export class TurnLifecycle {
           !this.#limitedTurns.has(errorTurnId)
         ) {
           const backupReadyAt = this.#hooks.backupReadyAt(agentId);
-          if (backupReadyAt !== null) this.#limitedTurns.set(errorTurnId, backupReadyAt);
+          if (backupReadyAt !== null) {
+            this.#limitedTurns.set(errorTurnId, backupReadyAt);
+            this.#backupWaitTurns.add(errorTurnId);
+          }
         }
-        if (
+        const usageLimitError =
           error?.codexErrorInfo === "usageLimitExceeded" ||
           (isUsageLimitDiagnostic(message) &&
             ((source.provider !== "antigravity" &&
@@ -2880,9 +2904,10 @@ export class TurnLifecycle {
               source.provider !== "opencode" &&
               source.provider !== "kimi" &&
               agentProviderDescriptor(source.provider).reportsUsage) ||
-              isPlanLimitDiagnostic(message))) ||
-          (errorTurnId !== null && this.#limitedTurns.has(errorTurnId))
-        ) {
+              isPlanLimitDiagnostic(message)));
+        if (usageLimitError || (errorTurnId !== null && this.#limitedTurns.has(errorTurnId))) {
+          if (usageLimitError && notification.method === "error" && errorTurnId)
+            this.#backupWaitTurns.delete(errorTurnId);
           const planLimit =
             isPlanLimitDiagnostic(message) ||
             (error?.codexErrorInfo === "usageLimitExceeded" && !isBalanceDiagnostic(message));
@@ -3251,6 +3276,7 @@ export class TurnLifecycle {
       this.#armQuietEnd(agentId, turnId);
       return "quiet";
     }
+    if (this.#ownTaskReports(deliveries)) return "shown";
     if (deliveries.length === 0 && running?.unprompted && running.continues.length > 0) return "shown";
     if (
       !deliveries.some(
@@ -3459,7 +3485,11 @@ export class TurnLifecycle {
   }
 
   #quietResultTurn(snapshot: ConversationSnapshot, turnId: string, deliveries: readonly DeliveryContext[]): boolean {
-    return this.#resultsAfterAnswer(snapshot, turnId, deliveries) || this.#channelReturnTurn(snapshot, deliveries);
+    return (
+      this.#resultsAfterAnswer(snapshot, turnId, deliveries) ||
+      this.#channelReturnTurn(snapshot, deliveries) ||
+      this.#skippableTaskReports(deliveries)
+    );
   }
 
   #channelReturnTurn(snapshot: ConversationSnapshot, deliveries: readonly DeliveryContext[]): boolean {
@@ -3612,6 +3642,7 @@ export class TurnLifecycle {
       const limited = status === "failed" && this.#limitedTurns.has(turnId);
       const resetsAt = this.#limitedTurns.get(turnId) ?? null;
       this.#limitedTurns.delete(turnId);
+      const backupWait = this.#backupWaitTurns.delete(turnId);
       const failover = this.#failoverTurns.get(turnId);
       this.#failoverTurns.delete(turnId);
       const compactionFailure = this.#compactionFailures.get(turnId);
@@ -3743,7 +3774,7 @@ export class TurnLifecycle {
         carriesWork &&
         deliveries.length > 0 &&
         (waitsHere || this.#hooks.mayContinueOnBackup(agentId)) &&
-        (yield* this.#channelsKeepDeliveries(deliveries));
+        (yield* this.#channelsKeepDeliveries(deliveries, backupWait));
       if (continuesAfterRefusal) continuesAfterRefusal = yield* this.#channelsKeepDeliveries(deliveries);
       const repeatable = limited && deliveries.length > 0 && running !== undefined && (continuing || !running.acted);
       const answeredAtLimit = repeatable
@@ -3865,7 +3896,7 @@ export class TurnLifecycle {
           undefined,
           resumed.continuations,
         );
-        yield* this.#usageLimits.reached(agentId, resetsAt, model, run);
+        yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait);
         this.#hooks.scheduleDrain(agentId);
         return;
       }
@@ -3887,7 +3918,7 @@ export class TurnLifecycle {
         const waiting = deliveries.filter((delivery) => !answered.has(delivery));
         const resume = continuing ? yield* continuedWork : undefined;
         yield* this.#requeueTurn(agentId, threadId, turnId, snapshot, waiting, resume, running?.failureReports);
-        yield* this.#usageLimits.reached(agentId, resetsAt, model, run);
+        yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait);
         this.#hooks.scheduleDrain(agentId);
         return;
       }
@@ -3944,7 +3975,7 @@ export class TurnLifecycle {
         this.#hooks.emitFailure?.({ code: "agent_error", agentId, ...compactionFailure.context });
       else if (compactionFailure && status === "failed" && !failover)
         this.#showFailoverError(agentId, threadId, compactionFailure);
-      if (limited) yield* this.#usageLimits.reached(agentId, resetsAt, model, run);
+      if (limited) yield* this.#usageLimits.reached(agentId, resetsAt, model, run, backupWait);
       else if (status === "completed")
         yield* this.#usageLimits.completed(
           agentId,
@@ -5514,8 +5545,9 @@ export class TurnLifecycle {
     activity: AgentStepActivity | null = null,
     error: string | null = null,
     retry: TurnRetryWait | null = null,
+    writesCall = false,
   ): void {
-    const running = (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
+    const running = writesCall || (this.#runningTurns.get(turnId)?.openTools.size ?? 0) > 0;
     this.#hooks.emit({
       type: "turn-progress",
       agentId,
