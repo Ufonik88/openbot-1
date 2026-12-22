@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "Żądania i odpowiedzi przechodzą przez OpenBot. OpenBot ich nie przechowuje.",
   "mobile.server.drawer.local": "Lokalne",
   "mobile.server.remoteDesktop.title": "Steruj komputerem",
   "mobile.server.remoteDesktop.unlockPrompt": "Odblokuj, aby sterować komputerem",
@@ -1248,6 +1249,8 @@ export const messages = {
     "WhatsApp usunął ten serwer z połączonych urządzeń. Połącz numer ponownie.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot nie może połączyć się z WhatsApp na tym numerze. Połącz ponownie lub odłącz numer.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot stracił połączenie z WhatsApp i sam łączy się ponownie. Posty agentów czekają kilka minut.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot nie może odczytać zapisanych kluczy tego numeru. Połącz numer ponownie.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp poprosił OpenBot o czekanie. Kolejna próba o {time}.",
@@ -1565,6 +1568,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "Rozłączyć {name}?",
   "mobile.server.providers.disconnectBody":
     "OpenBot wylogowuje {provider} na serwerze. Agenci czekają, aż ponownie połączysz {provider}.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot wylogowuje {provider} na serwerze. Agenci używają potem zapisanego klucza API, a Anthropic pobiera opłaty z kredytu API klucza.",
   "mobile.server.providers.resetUsage": "Zresetuj użycie",
   "mobile.server.providers.resettingUsage": "Resetowanie…",
   "mobile.server.providers.resetUsageTitle": "Zresetować użycie {name}?",
@@ -1589,7 +1594,7 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini używa tego klucza, a nie Twojego planu Google AI. Użycie planu nie jest pokazywane.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic pobiera opłaty z kredytu API klucza, a nie z Twojego planu Claude. Wybierz konto klucza API w menu modeli agenta. Gdy Claude nie jest zalogowany, wszyscy agenci używają klucza.",
+    "Anthropic pobiera opłaty z kredytu API klucza, a nie z Twojego planu Claude. Wybierz konto klucza API w menu modeli agenta. Jeśli nie było jeszcze logowania do Claude albo go odłączysz, wszyscy agenci używają klucza. Jeśli logowanie do Claude wygaśnie, agenci na tym koncie zatrzymają się, dopóki nie zalogujesz się ponownie.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT używa tego klucza, a nie Twojego planu ChatGPT. OpenAI nalicza opłatę za każde żądanie na klucz. Użycie planu nie jest pokazywane.",
   "mobile.server.providers.codexKeyAlternative":

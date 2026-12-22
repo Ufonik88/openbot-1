@@ -2,6 +2,7 @@ import type { PartialTranslation } from "../../../message";
 import type { messages as source } from "../../en/mobile/server";
 
 export const messages = {
+  "mobile.server.incomingMcp.relayHint": "İstekler ve yanıtlar OpenBot üzerinden geçer. OpenBot bunları saklamaz.",
   "mobile.server.drawer.local": "Bu cihazda",
   "mobile.server.remoteDesktop.title": "Bilgisayarı kontrol et",
   "mobile.server.remoteDesktop.unlockPrompt": "Bilgisayarı kontrol etmek için kilidi açın",
@@ -1120,6 +1121,8 @@ export const messages = {
     "WhatsApp bu sunucuyu bağlı cihazlardan kaldırdı. Numarayı yeniden bağlayın.",
   "mobile.server.connectors.whatsapp.helpError":
     "OpenBot bu numarada WhatsApp'a ulaşamıyor. Yeniden bağlanın veya numaranın bağlantısını kesin.",
+  "mobile.server.connectors.whatsapp.helpReconnecting":
+    "OpenBot'un WhatsApp bağlantısı koptu ve kendiliğinden yeniden bağlanıyor. Ajan gönderileri birkaç dakika bekler.",
   "mobile.server.connectors.whatsapp.helpKeysUnreadable":
     "OpenBot bu numaranın kayıtlı anahtarlarını okuyamıyor. Numarayı yeniden bağlayın.",
   "mobile.server.connectors.whatsapp.retryAt":
@@ -1430,6 +1433,8 @@ export const messages = {
   "mobile.server.providers.disconnectTitle": "{name} bağlantısı kesilsin mi?",
   "mobile.server.providers.disconnectBody":
     "OpenBot sunucuda {provider} oturumunu kapatır. Ajanlar {provider} yeniden bağlanana kadar bekler.",
+  "mobile.server.providers.disconnectUsesKeyBody":
+    "OpenBot sunucuda {provider} oturumunu kapatır. Ardından ajanlar kayıtlı API anahtarını kullanır ve Anthropic anahtarın API kredisini faturalandırır.",
   "mobile.server.providers.resetUsage": "Kullanımı sıfırla",
   "mobile.server.providers.resettingUsage": "Sıfırlanıyor…",
   "mobile.server.providers.resetUsageTitle": "{name} kullanımı sıfırlansın mı?",
@@ -1454,7 +1459,7 @@ export const messages = {
   "mobile.server.providers.geminiKeyInUse":
     "Gemini, Google AI planınızı değil bu anahtarı kullanır. Planın kullanımı gösterilmez.",
   "mobile.server.providers.claudeKeyInUse":
-    "Anthropic, Claude planınızı değil anahtarın API kredisini faturalandırır. Bir ajanın model menüsünde API anahtarı hesabını seçin. Claude'da oturum açılmamışsa tüm ajanlar anahtarı kullanır.",
+    "Anthropic, Claude planınızı değil anahtarın API kredisini faturalandırır. Bir ajanın model menüsünde API anahtarı hesabını seçin. Claude'da hiç oturum açmadıysanız veya bağlantısını keserseniz tüm ajanlar anahtarı kullanır. Claude oturumunuzun süresi dolarsa o hesaptaki ajanlar, yeniden oturum açana kadar durur.",
   "mobile.server.providers.codexKeyInUse":
     "ChatGPT, ChatGPT planınızı değil bu anahtarı kullanır. OpenAI her isteği anahtara faturalandırır. Planın kullanımı gösterilmez.",
   "mobile.server.providers.codexKeyAlternative":
