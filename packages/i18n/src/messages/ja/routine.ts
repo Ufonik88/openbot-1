@@ -9,6 +9,7 @@ export const messages = {
   "routine.kind.monthly": "毎月",
   "routine.kind.yearly": "毎年",
   "routine.kind.custom": "カスタム",
+  "routine.kind.interval": "一定間隔",
   "routine.feed.calendarName": "OpenBot のルーティン",
   "routine.feed.eventAgent": "エージェント: {name}",
   "routine.feed.eventChannel": "チャンネル: {name}",
@@ -102,6 +103,8 @@ export const messages = {
   "routine.picker.cronExpression": "cron 式",
   "routine.picker.lateMonthDay": "{day} 日がない月はスキップされます。",
   "routine.picker.cronHint": "5 つのフィールド: 分、時、日、月、曜日。",
+  "routine.picker.intervalFirstRun": "初回の実行: {start}",
+  "routine.picker.intervalStarted": "開始: {start}",
 
   "routine.history.title": "実行履歴",
   "routine.history.empty": "まだ実行されていません。",
@@ -125,6 +128,7 @@ export const messages = {
   "routine.card.ran": { other: "ルーティン {count} 件を実行" },
   "routine.card.settings": "ルーティン設定",
   "routine.card.stopped": { other: "{count} 件停止" },
+  "routine.card.showEarlier": { other: "以前の実行を {count} 件表示" },
   "routine.card.progressLabel": "終了したルーティン",
   "routine.card.actions": "{name} のその他の操作",
   "routine.runStatus.queued": "待機中",
@@ -279,6 +283,7 @@ export const messages = {
   "routine.trigger.monthlyDescription": "毎月、指定した日に",
   "routine.trigger.yearlyDescription": "毎年、指定した日付に",
   "routine.trigger.customDescription": "cron スケジュールで",
+  "routine.trigger.intervalDescription": "一定の間隔で",
   "routine.trigger.webhookDescription": "この Webhook がリクエストを受信したとき",
   "routine.webhook.url": "エンドポイント",
   "routine.webhook.copyUrl": "エンドポイントをコピー",
@@ -373,5 +378,17 @@ export const messages = {
   "routine.webhook.domainHint":
     "このドメインのプロキシは、各リクエストを変更せずに hooks.openbot.run へ送る必要があります。このサーバーのすべての Webhook エンドポイントで使われます。空欄にすると既定のドメインを使います。",
   "routine.webhook.domainChecking": "ドメインを確認しています…",
+  "routine.end.cutoffNotice":
+    "ルーティン「{name}」は終了時刻に達したため停止しました。これ以上のチェックは行われません。",
+  "routine.settings.endTime.label": "終了時刻",
+  "routine.settings.endTime.help":
+    "この時刻に OpenBot はルーティンを停止し、チャットに更新を 1 件投稿します。タスクが終わったら、エージェントはそれより早く終了できます。",
+  "routine.settings.endTime.add": "終了時刻を追加",
+  "routine.settings.endTime.remove": "終了時刻を削除",
+  "routine.settings.endsAt": "終了: {time}",
+  "routine.settings.endedDone": "完了 · {time}",
+  "routine.settings.endedCutoff": "終了時刻に停止 · {time}",
+  "routine.settings.endTime.resumeHint":
+    "このルーティンを再開するには、より遅い終了時刻を設定するか、終了時刻を削除してください。",
   "routine.webhook.domainFailed": "ドメインを保存できませんでした。",
 } as const satisfies PartialTranslation<typeof source>;

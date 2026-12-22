@@ -202,6 +202,7 @@ interface WebWorkspaceState {
   conversations: Record<string, WebConversation>;
   queues: Record<string, QueueSnapshot>;
   approvals: Array<AgentApproval | AgentRuntimeApproval>;
+  approvalsComplete: boolean;
   prompts: Array<Extract<AgentEvent, { type: "prompt" }>>;
   progress: Record<
     string,
@@ -212,7 +213,6 @@ interface WebWorkspaceState {
   threadContextStates: Record<string, AgentContextState>;
   backgroundWork: Record<string, number>;
   browserTabs: BrowserTab[];
-  noticedBrowserTabIds: string[] | null;
   activeBrowserTabId: string | null;
   browserControlState: BrowserControlState;
   presence: TeamPresenceSnapshot | null;
@@ -292,6 +292,7 @@ export function createWebWorkspace(
     conversations: {},
     queues: {},
     approvals: [],
+    approvalsComplete: false,
     prompts: [],
     progress: {},
     takeovers: [],
@@ -299,7 +300,6 @@ export function createWebWorkspace(
     threadContextStates: {},
     backgroundWork: {},
     browserTabs: [],
-    noticedBrowserTabIds: null,
     activeBrowserTabId: null,
     browserControlState: { sessions: [] },
     presence: null,
@@ -387,6 +387,8 @@ export function createWebWorkspace(
   let accountLive: WebAccountLive | null = null;
   let accountLiveActive = false;
   let connectionPromise: { hostId: string; opened: boolean; promise: Promise<void> } | null = null;
+  let openedHostHeld = false;
+  let stopHeldWait: (() => void) | null = null;
   let recoveryBlocked = false;
   let recovery = makeRecovery();
   function makeRecovery() {
@@ -589,6 +591,8 @@ export function createWebWorkspace(
       },
       connection(update) {
         if (disposed || update.hostId !== hostId) return;
+        openedHostHeld = update.hostOffline === true;
+        if (openedHostHeld) stopHeldWait?.();
         if (recoveryBlocked && update.state === "offline" && !update.code) return;
         const unavailable =
           (update.state === "offline" || update.hostOffline === true) && !update.code && !state.hostRestart;
@@ -622,6 +626,7 @@ export function createWebWorkspace(
             };
           if (update.state !== "online") {
             draft.approvals = [];
+            draft.approvalsComplete = false;
             draft.contextStates = {};
             draft.backgroundWork = {};
             draft.threadContextStates = {};
@@ -688,6 +693,7 @@ export function createWebWorkspace(
         if (event.type === "runtime-snapshot") {
           const { attentionComplete } = event.snapshot;
           setState((draft) => {
+            draft.approvalsComplete = attentionComplete;
             draft.approvals = reconcilePendingRequests(
               draft.approvals,
               keepWholeApprovals(draft.approvals, event.snapshot.pendingApprovals),
@@ -1166,6 +1172,20 @@ export function createWebWorkspace(
       if (listed) listed.appearance = appearance;
     });
   }
+  function startupHost(hosts: readonly RemoteTeamHost[]): RemoteTeamHost | null {
+    const savedHostId = readWebServerSelection(props.accountId);
+    const ordered = orderWebHosts(hosts, serverOrder());
+    const saved = hosts.find((host) => host.hostId === savedHostId);
+    if (saved && saved.hidden !== true) return saved;
+    return ordered.find((host) => host.hidden !== true) ?? saved ?? ordered[0] ?? null;
+  }
+  function settledOrHeld(connection: Promise<void>): Promise<void> {
+    if (openedHostHeld) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      stopHeldWait = resolve;
+      connection.then(resolve, reject);
+    });
+  }
   function refreshHosts(): Promise<void> {
     if (hostsRefreshPromise) return hostsRefreshPromise;
     const promise = (async () => {
@@ -1176,13 +1196,7 @@ export function createWebWorkspace(
       });
       try {
         markRemoteSync("hosts-start");
-        const cachedHostId = readWebServerSelection(props.accountId);
-        const cachedHost =
-          hostId === null
-            ? (state.hosts.find((host) => host.hostId === cachedHostId) ??
-              orderWebHosts(state.hosts, serverOrder())[0] ??
-              null)
-            : null;
+        const cachedHost = hostId === null ? startupHost(state.hosts) : null;
         const listedHosts = runtime.listHosts();
         if (cachedHost) void connect(cachedHost);
         const refreshGeneration = generation;
@@ -1239,6 +1253,7 @@ export function createWebWorkspace(
             draft.conversations = {};
             draft.queues = {};
             draft.approvals = [];
+            draft.approvalsComplete = false;
             draft.contextStates = {};
             draft.backgroundWork = {};
             draft.threadContextStates = {};
@@ -1247,7 +1262,6 @@ export function createWebWorkspace(
             setStepLines({});
             draft.takeovers = [];
             draft.browserTabs = [];
-            draft.noticedBrowserTabIds = null;
             draft.activeBrowserTabId = null;
             draft.browserControlState = { sessions: [] };
             draft.sidebarLayout = defaultSidebarLayout();
@@ -1287,18 +1301,20 @@ export function createWebWorkspace(
           draft.hostsError = null;
         });
         for (const left of leftHostIds) if (!hosts.some((host) => host.hostId === left)) leftHostIds.delete(left);
-        if (listedEarlyHost && cachedHost && listedEarlyHost.devicePublicKey !== cachedHost.devicePublicKey) {
-          await connectionPromise?.promise.catch(() => undefined);
-          if (!disposed && hostId === listedEarlyHost.hostId) await connect(listedEarlyHost);
-        }
+        const shownHost = listedEarlyHost?.hidden === true ? startupHost(hosts) : null;
+        const earlyConnection = connectionPromise?.promise.catch(() => undefined) ?? Promise.resolve();
+        if (shownHost && shownHost.hidden !== true) {
+          await settledOrHeld(earlyConnection);
+          if (!disposed && hostId === earlyHostId) await settledOrHeld(connect(shownHost));
+        } else if (listedEarlyHost && cachedHost && listedEarlyHost.devicePublicKey !== cachedHost.devicePublicKey)
+          await settledOrHeld(
+            earlyConnection.then(() => {
+              if (!disposed && hostId === listedEarlyHost.hostId) return connect(listedEarlyHost);
+            }),
+          );
         if (!hostId) {
-          const savedHostId = readWebServerSelection(props.accountId);
-          const ordered = orderWebHosts(hosts, serverOrder());
-          const initialHost =
-            hosts.find((host) => host.hostId === savedHostId && host.hidden !== true) ??
-            ordered.find((host) => host.hidden !== true) ??
-            ordered[0];
-          if (initialHost) await connect(initialHost);
+          const initialHost = startupHost(hosts);
+          if (initialHost) await settledOrHeld(connect(initialHost));
         }
         if (!disposed) runtime.hosts?.setHosts(hosts);
       } catch (error) {
@@ -1397,6 +1413,7 @@ export function createWebWorkspace(
       draft.queues = {};
       draft.selectedId = null;
       draft.approvals = [];
+      draft.approvalsComplete = false;
       draft.contextStates = {};
       draft.backgroundWork = {};
       draft.threadContextStates = {};
@@ -1405,7 +1422,6 @@ export function createWebWorkspace(
       setStepLines({});
       draft.takeovers = [];
       draft.browserTabs = [];
-      draft.noticedBrowserTabIds = null;
       draft.activeBrowserTabId = null;
       draft.browserControlState = { sessions: [] };
       draft.sidebarLayout = defaultSidebarLayout();
@@ -1454,6 +1470,7 @@ export function createWebWorkspace(
     acceptedInvite = { inviteUrl: normalizedInviteUrl, host };
     const hadHostSelection = hostId !== null;
     await refreshHosts();
+    if (connectionPromise?.hostId === host.hostId) await connectionPromise.promise.catch(() => undefined);
     if (state.host?.hostId !== host.hostId || (state.status !== "online" && hadHostSelection)) await connect(host);
     if (state.status !== "online" || state.host?.hostId !== host.hostId)
       throw new Error(currentText().t("webClient.error.invitationOffline"));
@@ -1497,6 +1514,7 @@ export function createWebWorkspace(
     const previousSelected = (sameHost ? selectedId : null) ?? frameSelected?.id ?? null;
     const recentAgentIds = frame?.recentAgentIds ?? [];
     hostId = host.hostId;
+    openedHostHeld = false;
     writeWebServerSelection(props.accountId, host.hostId);
     if (!keepWorkspace) selectedId = null;
     if (!sameHost) hostLifecycle.endSleep();
@@ -1530,6 +1548,7 @@ export function createWebWorkspace(
         draft.hiddenIds = [];
       }
       draft.approvals = [];
+      draft.approvalsComplete = false;
       draft.contextStates = {};
       draft.backgroundWork = {};
       draft.threadContextStates = {};
@@ -1539,7 +1558,6 @@ export function createWebWorkspace(
       if (!keepWorkspace) {
         draft.progress = {};
         draft.browserTabs = [];
-        draft.noticedBrowserTabIds = null;
         draft.activeBrowserTabId = null;
         draft.sidebarLayout = defaultSidebarLayout();
         draft.userHiddenAgents = [];
@@ -1764,7 +1782,6 @@ export function createWebWorkspace(
           if (!isCurrent()) return;
           setState((draft) => {
             draft.browserTabs = browserTabs;
-            draft.noticedBrowserTabIds ??= browserTabs.map((tab) => tab.id);
             draft.activeBrowserTabId = browserTabs.some((tab) => tab.id === draft.activeBrowserTabId)
               ? draft.activeBrowserTabId
               : (browserTabs[0]?.id ?? null);
@@ -2852,14 +2869,6 @@ export function createWebWorkspace(
       if (state.browserTabs.some((tab) => tab.id === tabId))
         setState((draft) => {
           draft.activeBrowserTabId = tabId;
-        });
-    },
-    noticeBrowserTabs(tabIds: readonly string[]) {
-      const noticed = state.noticedBrowserTabIds;
-      const added = noticed ? tabIds.filter((tabId) => !noticed.includes(tabId)) : [];
-      if (added.length > 0)
-        setState((draft) => {
-          draft.noticedBrowserTabIds?.push(...added);
         });
     },
     async openSearchMessage(messageId: string): Promise<boolean> {

@@ -9,6 +9,7 @@ export const messages = {
   "routine.kind.monthly": "Monatlich",
   "routine.kind.yearly": "Jährlich",
   "routine.kind.custom": "Benutzerdefiniert",
+  "routine.kind.interval": "Intervall",
   "routine.feed.calendarName": "OpenBot-Routinen",
   "routine.feed.eventAgent": "Agent: {name}",
   "routine.feed.eventChannel": "Kanal: {name}",
@@ -102,6 +103,8 @@ export const messages = {
   "routine.picker.cronExpression": "Cron-Ausdruck",
   "routine.picker.lateMonthDay": "Wird in Monaten ohne den {day}. Tag übersprungen.",
   "routine.picker.cronHint": "Fünf Felder: Minute, Stunde, Tag des Monats, Monat, Wochentag.",
+  "routine.picker.intervalFirstRun": "Erste Ausführung: {start}",
+  "routine.picker.intervalStarted": "Gestartet: {start}",
   "routine.history.title": "Verlauf",
   "routine.history.empty": "Noch keine Ausführungen.",
   "routine.history.manualRun": "Manuell · {time}",
@@ -129,6 +132,10 @@ export const messages = {
   "routine.card.ran": { one: "{count} Routine ausgeführt", other: "{count} Routinen ausgeführt" },
   "routine.card.settings": "Routineneinstellungen",
   "routine.card.stopped": { one: "{count} gestoppt", other: "{count} gestoppt" },
+  "routine.card.showEarlier": {
+    one: "{count} frühere Ausführung zeigen",
+    other: "{count} frühere Ausführungen zeigen",
+  },
   "routine.card.progressLabel": "Abgeschlossene Routinen",
   "routine.card.actions": "Weitere Aktionen für {name}",
   "routine.runStatus.queued": "In Warteschlange",
@@ -291,6 +298,7 @@ export const messages = {
   "routine.trigger.monthlyDescription": "Monatlich an einem gewählten Tag",
   "routine.trigger.yearlyDescription": "Jährlich an einem gewählten Datum",
   "routine.trigger.customDescription": "Nach einem Cron-Zeitplan",
+  "routine.trigger.intervalDescription": "In festem Zeitabstand",
   "routine.trigger.webhookDescription": "Wenn dieser Webhook eine Anfrage erhält",
   "routine.webhook.url": "Endpunkt",
   "routine.webhook.copyUrl": "Endpunkt kopieren",
@@ -388,5 +396,17 @@ export const messages = {
   "routine.webhook.domainHint":
     "Ein Proxy auf dieser Domain muss jede Anfrage unverändert an hooks.openbot.run senden. Alle Webhook-Endpunkte auf diesem Server verwenden sie. Leer lassen, um die Standarddomain zu verwenden.",
   "routine.webhook.domainChecking": "Domain wird geprüft…",
+  "routine.end.cutoffNotice":
+    "Die Routine „{name}“ hat ihre Endzeit erreicht und wurde beendet. Es laufen keine weiteren Prüfungen.",
+  "routine.settings.endTime.label": "Endzeit",
+  "routine.settings.endTime.help":
+    "Zu dieser Zeit beendet OpenBot die Routine und schreibt ein Update in den Chat. Der Agent kann sie früher beenden, wenn die Aufgabe erledigt ist.",
+  "routine.settings.endTime.add": "Endzeit hinzufügen",
+  "routine.settings.endTime.remove": "Endzeit entfernen",
+  "routine.settings.endsAt": "Endet {time}",
+  "routine.settings.endedDone": "Abgeschlossen · {time}",
+  "routine.settings.endedCutoff": "Zur Endzeit beendet · {time}",
+  "routine.settings.endTime.resumeHint":
+    "Um die Routine fortzusetzen, lege eine spätere Endzeit fest oder entferne sie.",
   "routine.webhook.domainFailed": "Die Domain konnte nicht gespeichert werden.",
 } as const satisfies PartialTranslation<typeof source>;

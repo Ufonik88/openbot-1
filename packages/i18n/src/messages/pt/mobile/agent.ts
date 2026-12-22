@@ -217,6 +217,8 @@ export const messages = {
   "mobile.agent.trigger.monthlyDescription": "Todo mês em um dia escolhido",
   "mobile.agent.trigger.yearlyDescription": "Todo ano em uma data escolhida",
   "mobile.agent.trigger.customDescription": "Em um agendamento cron",
+  "mobile.agent.trigger.interval": "Intervalo",
+  "mobile.agent.trigger.intervalDescription": "Em intervalos fixos",
   "mobile.agent.trigger.webhookDescription": "Quando este webhook receber uma requisição",
   "mobile.agent.record.eventType": "Tipo de evento",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -298,6 +300,11 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Meses sem o dia {day} são ignorados.",
   "mobile.agent.record.cronHint":
     "Cinco campos: minuto, hora, dia do mês, mês e dia da semana. Por exemplo, 0 9 * * 1-5 executa às 9:00 nos dias úteis.",
+  "mobile.agent.record.intervalMinutes": "A cada {amount} min",
+  "mobile.agent.record.intervalHours": "A cada {amount} h",
+  "mobile.agent.record.intervalDays": "A cada {amount} dias",
+  "mobile.agent.record.intervalFirstRun": "Primeira vez: {start}",
+  "mobile.agent.record.intervalStarted": "Início: {start}",
   "mobile.agent.record.problem.invalidDate": "Este mês não tem este dia.",
   "mobile.agent.record.problem.cronRequired": "Digite uma expressão cron.",
   "mobile.agent.record.problem.cronTooLong": "A expressão cron é muito longa.",
@@ -315,6 +322,17 @@ export const messages = {
     "Antes de cada execução agendada, o OpenBot executa este script da pasta de scripts do agente. Quando o script não encontra nada novo, a execução termina sem o modelo.",
   "mobile.agent.record.checkScript.remove": "Remover script",
   "mobile.agent.record.checkScript.removeFailed": "O script de verificação não foi removido. Tente de novo.",
+  "mobile.agent.record.endTime": "Hora de término",
+  "mobile.agent.record.endTime.help":
+    "Nesta hora, o OpenBot para a rotina e publica uma atualização no chat. O agente pode encerrá-la antes quando a tarefa estiver concluída.",
+  "mobile.agent.record.endTime.set": "Definir hora de término",
+  "mobile.agent.record.endTime.remove": "Remover hora de término",
+  "mobile.agent.record.endTime.passed": "O horário de término deve estar no futuro.",
+  "mobile.agent.record.endTime.resumeHint":
+    "Para retomar esta rotina, defina uma hora de término posterior ou remova-a.",
+  "mobile.agent.record.endsAt": "Termina {time}",
+  "mobile.agent.record.endedDone": "Concluída · {time}",
+  "mobile.agent.record.endedCutoff": "Parada na hora de término · {time}",
   "mobile.agent.record.resultDestination": "Enviar respostas para",
   "mobile.agent.record.resultDestination.none": "Somente este chat",
   "mobile.agent.record.resultDestination.unavailable": "{place} (desativado)",
@@ -525,7 +543,7 @@ export const messages = {
     "Este computador anfitrião não pode iniciar um novo chat a partir de um dispositivo remoto.",
   "mobile.agent.agentNewChat.title": "O agente inicia novos chats",
   "mobile.agent.agentNewChat.footer":
-    "Permite que o agente inicie um novo chat quando o chat dele ficar longo. Ele salva notas antes.",
+    "Permite que o agente inicie um novo chat quando o chat dele ficar longo. Ele salva notas antes. Outros agentes também podem iniciar um para ele.",
   "mobile.agent.tables.title": "Tabelas",
   "mobile.agent.tables.loading": "Carregando tabelas…",
   "mobile.agent.tables.failed": "Não foi possível carregar as tabelas.",
@@ -778,6 +796,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder} está em {parent}, que já foi adicionada",
   "mobile.agent.folders.protected":
     "Não é possível adicionar {folder}: ela contém dados do OpenBot ou arquivos de outros agentes",
+  "mobile.agent.folders.wholeDrive": "{folder} é uma unidade inteira. Adicione uma pasta dentro dela",
   "mobile.agent.folders.missing": "{folder} não é uma pasta no computador host",
   "mobile.agent.folders.limit": {
     one: "Você pode adicionar no máximo {count} pasta",

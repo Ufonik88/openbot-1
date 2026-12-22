@@ -211,6 +211,8 @@ export const messages = {
   "mobile.agent.trigger.monthlyDescription": "Monatlich an einem gewählten Tag",
   "mobile.agent.trigger.yearlyDescription": "Jährlich an einem gewählten Datum",
   "mobile.agent.trigger.customDescription": "Nach einem Cron-Zeitplan",
+  "mobile.agent.trigger.interval": "Intervall",
+  "mobile.agent.trigger.intervalDescription": "In festem Zeitabstand",
   "mobile.agent.trigger.webhookDescription": "Wenn dieser Webhook eine Anfrage erhält",
   "mobile.agent.record.eventType": "Ereignistyp",
   "mobile.agent.record.eventTypePlaceholder": "build.completed",
@@ -293,6 +295,11 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Monate ohne Tag {day} werden übersprungen.",
   "mobile.agent.record.cronHint":
     "Fünf Felder: Minute, Stunde, Tag des Monats, Monat und Wochentag. Zum Beispiel läuft 0 9 * * 1-5 an Wochentagen um 9:00.",
+  "mobile.agent.record.intervalMinutes": "Alle {amount} Minuten",
+  "mobile.agent.record.intervalHours": "Alle {amount} Stunden",
+  "mobile.agent.record.intervalDays": "Alle {amount} Tage",
+  "mobile.agent.record.intervalFirstRun": "Erste Ausführung: {start}",
+  "mobile.agent.record.intervalStarted": "Gestartet: {start}",
   "mobile.agent.record.problem.invalidDate": "Dieser Monat hat diesen Tag nicht.",
   "mobile.agent.record.problem.cronRequired": "Gib einen Cron-Ausdruck ein.",
   "mobile.agent.record.problem.cronTooLong": "Der Cron-Ausdruck ist zu lang.",
@@ -310,6 +317,17 @@ export const messages = {
     "Vor jedem geplanten Lauf führt OpenBot dieses Skript aus dem Skriptordner des Agenten aus. Findet das Skript nichts Neues, endet der Lauf ohne das Modell.",
   "mobile.agent.record.checkScript.remove": "Skript entfernen",
   "mobile.agent.record.checkScript.removeFailed": "Das Prüfskript wurde nicht entfernt. Versuche es erneut.",
+  "mobile.agent.record.endTime": "Endzeit",
+  "mobile.agent.record.endTime.help":
+    "Zu dieser Zeit beendet OpenBot die Routine und schreibt ein Update in den Chat. Der Agent kann sie früher beenden, wenn die Aufgabe erledigt ist.",
+  "mobile.agent.record.endTime.set": "Endzeit festlegen",
+  "mobile.agent.record.endTime.remove": "Endzeit entfernen",
+  "mobile.agent.record.endTime.passed": "Die Endzeit muss in der Zukunft liegen.",
+  "mobile.agent.record.endTime.resumeHint":
+    "Um die Routine fortzusetzen, lege eine spätere Endzeit fest oder entferne sie.",
+  "mobile.agent.record.endsAt": "Endet {time}",
+  "mobile.agent.record.endedDone": "Abgeschlossen · {time}",
+  "mobile.agent.record.endedCutoff": "Zur Endzeit beendet · {time}",
   "mobile.agent.record.resultDestination": "Antworten senden an",
   "mobile.agent.record.resultDestination.none": "Nur dieser Chat",
   "mobile.agent.record.resultDestination.unavailable": "{place} (aus)",
@@ -518,7 +536,7 @@ export const messages = {
   "mobile.agent.newChat.unsupported": "Dieser Host kann keinen neuen Chat von einem Remote-Gerät aus starten.",
   "mobile.agent.agentNewChat.title": "Agent startet neue Chats",
   "mobile.agent.agentNewChat.footer":
-    "Der Agent darf einen neuen Chat starten, wenn sein Chat lang wird. Er speichert vorher Notizen.",
+    "Der Agent darf einen neuen Chat starten, wenn sein Chat lang wird. Er speichert vorher Notizen. Andere Agenten können auch einen für ihn starten.",
   "mobile.agent.tables.title": "Tabellen",
   "mobile.agent.tables.loading": "Tabellen werden geladen…",
   "mobile.agent.tables.failed": "Die Tabellen konnten nicht geladen werden.",
@@ -767,6 +785,7 @@ export const messages = {
   "mobile.agent.folders.inFolder": "{folder} liegt im bereits hinzugefügten Ordner {parent}",
   "mobile.agent.folders.protected":
     "Du kannst {folder} nicht hinzufügen: Der Ordner enthält OpenBot-Daten oder Dateien anderer Agenten",
+  "mobile.agent.folders.wholeDrive": "{folder} ist ein ganzes Laufwerk. Füge einen Ordner darin hinzu",
   "mobile.agent.folders.missing": "{folder} ist kein Ordner auf dem Host-Computer",
   "mobile.agent.folders.limit": {
     one: "Du kannst höchstens {count} Ordner hinzufügen",

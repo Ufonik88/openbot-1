@@ -9,6 +9,7 @@ export const messages = {
   "routine.kind.monthly": "Mensile",
   "routine.kind.yearly": "Annuale",
   "routine.kind.custom": "Su misura",
+  "routine.kind.interval": "Intervallo",
   "routine.feed.calendarName": "Le routine di OpenBot",
   "routine.feed.eventAgent": "Agente: {name}",
   "routine.feed.eventChannel": "Canale: {name}",
@@ -102,6 +103,8 @@ export const messages = {
   "routine.picker.cronExpression": "Espressione cron",
   "routine.picker.lateMonthDay": "Viene saltata nei mesi che non hanno il giorno {day}.",
   "routine.picker.cronHint": "Cinque campi: minuto, ora, giorno del mese, mese e giorno della settimana.",
+  "routine.picker.intervalFirstRun": "Prima esecuzione: {start}",
+  "routine.picker.intervalStarted": "Inizio: {start}",
   "routine.history.title": "Storico",
   "routine.history.empty": "Ancora nessuna esecuzione.",
   "routine.history.manualRun": "Avvio manuale · {time}",
@@ -130,6 +133,10 @@ export const messages = {
   "routine.card.ran": { one: "{count} routine eseguita", other: "{count} routine eseguite" },
   "routine.card.settings": "Impostazioni routine",
   "routine.card.stopped": { one: "{count} interrotta", other: "{count} interrotte" },
+  "routine.card.showEarlier": {
+    one: "Mostra {count} esecuzione precedente",
+    other: "Mostra {count} esecuzioni precedenti",
+  },
   "routine.card.progressLabel": "Routine terminate",
   "routine.card.actions": "Altre azioni su {name}",
   "routine.runStatus.queued": "Accodata",
@@ -293,6 +300,7 @@ export const messages = {
   "routine.trigger.monthlyDescription": "Ogni mese in un giorno scelto",
   "routine.trigger.yearlyDescription": "Ogni anno in una data scelta",
   "routine.trigger.customDescription": "Secondo una pianificazione cron",
+  "routine.trigger.intervalDescription": "A intervalli fissi",
   "routine.trigger.webhookDescription": "Quando questo webhook riceve una chiamata",
   "routine.webhook.url": "Endpoint",
   "routine.webhook.copyUrl": "Copia l’endpoint",
@@ -390,5 +398,17 @@ export const messages = {
   "routine.webhook.domainHint":
     "Un proxy su questo dominio deve inviare ogni richiesta senza modifiche a hooks.openbot.run. Tutti gli endpoint webhook di questo server lo usano. Lascia vuoto per usare quello predefinito.",
   "routine.webhook.domainChecking": "Verifica del dominio…",
+  "routine.end.cutoffNotice":
+    'La routine "{name}" ha raggiunto l\'ora di fine e si è fermata. Non verranno eseguiti altri controlli.',
+  "routine.settings.endTime.label": "Ora di fine",
+  "routine.settings.endTime.help":
+    "A quest'ora OpenBot ferma la routine e pubblica un aggiornamento nella chat. L'agente può terminarla prima quando il compito è finito.",
+  "routine.settings.endTime.add": "Aggiungi ora di fine",
+  "routine.settings.endTime.remove": "Rimuovi ora di fine",
+  "routine.settings.endsAt": "Termina {time}",
+  "routine.settings.endedDone": "Completata · {time}",
+  "routine.settings.endedCutoff": "Fermata all'ora di fine · {time}",
+  "routine.settings.endTime.resumeHint":
+    "Per riprendere questa routine, imposta un'ora di fine successiva o rimuovila.",
   "routine.webhook.domainFailed": "Impossibile salvare il dominio.",
 } as const satisfies PartialTranslation<typeof source>;

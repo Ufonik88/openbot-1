@@ -9,6 +9,7 @@ export const messages = {
   "routine.kind.monthly": "По месяцам",
   "routine.kind.yearly": "По годам",
   "routine.kind.custom": "Своё",
+  "routine.kind.interval": "Интервал",
   "routine.feed.calendarName": "Автозадачи OpenBot",
   "routine.feed.eventAgent": "Агент — {name}",
   "routine.feed.eventChannel": "Канал — {name}",
@@ -111,6 +112,8 @@ export const messages = {
   "routine.picker.cronExpression": "Cron-выражение",
   "routine.picker.lateMonthDay": "Пропускается в месяцы, где нет {day}-го числа.",
   "routine.picker.cronHint": "Пять полей: минута, час, число, месяц, день недели.",
+  "routine.picker.intervalFirstRun": "Первый запуск — {start}",
+  "routine.picker.intervalStarted": "Начало — {start}",
   "routine.history.title": "История запусков",
   "routine.history.empty": "Пока нет запусков.",
   "routine.history.manualRun": "Запущено вручную · {time}",
@@ -157,6 +160,12 @@ export const messages = {
     few: "Остановлено {count}",
     many: "Остановлено {count}",
     other: "Остановлено {count}",
+  },
+  "routine.card.showEarlier": {
+    one: "Показать {count} предыдущий запуск",
+    few: "Показать {count} предыдущих запуска",
+    many: "Показать {count} предыдущих запусков",
+    other: "Показать {count} предыдущего запуска",
   },
   "routine.card.progressLabel": "Завершённые автозадачи",
   "routine.card.actions": "Ещё действия для {name}",
@@ -333,6 +342,7 @@ export const messages = {
   "routine.trigger.monthlyDescription": "Ежемесячно в указанный день",
   "routine.trigger.yearlyDescription": "Ежегодно в указанную дату",
   "routine.trigger.customDescription": "По расписанию в формате cron",
+  "routine.trigger.intervalDescription": "Через равные промежутки времени",
   "routine.trigger.webhookDescription": "Когда этот вебхук принимает запрос",
   "routine.webhook.url": "Эндпоинт",
 
@@ -434,5 +444,17 @@ export const messages = {
   "routine.webhook.domainHint":
     "Прокси на этом домене должен отправлять каждый запрос без изменений на hooks.openbot.run. Все конечные точки вебхуков этого сервера используют его. Оставьте пустым, чтобы использовать домен по умолчанию.",
   "routine.webhook.domainChecking": "Проверка домена…",
+  "routine.end.cutoffNotice":
+    "Регулярная задача «{name}» достигла времени окончания и остановлена. Новых проверок не будет.",
+  "routine.settings.endTime.label": "Время окончания",
+  "routine.settings.endTime.help":
+    "В это время OpenBot останавливает регулярную задачу и публикует одно сообщение в чате. Агент может завершить ее раньше, когда работа выполнена.",
+  "routine.settings.endTime.add": "Добавить время окончания",
+  "routine.settings.endTime.remove": "Удалить время окончания",
+  "routine.settings.endsAt": "Завершится {time}",
+  "routine.settings.endedDone": "Выполнена · {time}",
+  "routine.settings.endedCutoff": "Остановлена по времени окончания · {time}",
+  "routine.settings.endTime.resumeHint":
+    "Чтобы возобновить регулярную задачу, укажите более позднее время окончания или удалите его.",
   "routine.webhook.domainFailed": "Не удалось сохранить домен.",
 } as const satisfies PartialTranslation<typeof source>;

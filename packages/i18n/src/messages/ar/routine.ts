@@ -9,6 +9,7 @@ export const messages = {
   "routine.kind.monthly": "شهريًا",
   "routine.kind.yearly": "سنويًا",
   "routine.kind.custom": "مخصص",
+  "routine.kind.interval": "فاصل زمني",
 
   "routine.feed.calendarName": "مهام OpenBot الدورية",
   "routine.feed.eventAgent": "الوكيل: {name}",
@@ -130,6 +131,8 @@ export const messages = {
   "routine.picker.cronExpression": "تعبير cron",
   "routine.picker.lateMonthDay": "يُتخطى في الأشهر التي لا تحتوي على اليوم {day}.",
   "routine.picker.cronHint": "خمسة حقول: الدقيقة، الساعة، يوم الشهر، الشهر، يوم الأسبوع.",
+  "routine.picker.intervalFirstRun": "التشغيل الأول: {start}",
+  "routine.picker.intervalStarted": "البداية: {start}",
 
   "routine.history.title": "السجل",
   "routine.history.empty": "لا توجد عمليات تشغيل بعد.",
@@ -187,6 +190,14 @@ export const messages = {
     few: "توقفت {count} مهام",
     many: "توقفت {count} مهمة",
     other: "توقفت {count} مهمة",
+  },
+  "routine.card.showEarlier": {
+    zero: "إظهار {count} عمليات تشغيل سابقة",
+    one: "إظهار {count} عملية تشغيل سابقة",
+    two: "إظهار {count} عمليتي تشغيل سابقتين",
+    few: "إظهار {count} عمليات تشغيل سابقة",
+    many: "إظهار {count} عملية تشغيل سابقة",
+    other: "إظهار {count} عملية تشغيل سابقة",
   },
   "routine.card.progressLabel": "المهام الدورية المنتهية",
   "routine.card.actions": "إجراءات إضافية لـ {name}",
@@ -375,6 +386,7 @@ export const messages = {
   "routine.trigger.monthlyDescription": "كل شهر في يوم محدد",
   "routine.trigger.yearlyDescription": "كل سنة في تاريخ محدد",
   "routine.trigger.customDescription": "وفق جدول cron",
+  "routine.trigger.intervalDescription": "على فترات زمنية ثابتة",
   "routine.trigger.webhookDescription": "عندما يتلقى webhook هذا طلبًا",
 
   "routine.webhook.url": "نقطة النهاية",
@@ -494,5 +506,15 @@ export const messages = {
   "routine.webhook.domainHint":
     "يجب أن يرسل الوكيل على هذا النطاق كل طلب دون تغيير إلى hooks.openbot.run. تستخدمه جميع نقاط نهاية الويب هوك على هذا الخادم. اتركه فارغًا لاستخدام النطاق الافتراضي.",
   "routine.webhook.domainChecking": "جارٍ التحقق من النطاق…",
+  "routine.end.cutoffNotice": "وصلت المهمة الدورية «{name}» إلى وقت انتهائها وتوقفت. لن تُجرى فحوصات أخرى.",
+  "routine.settings.endTime.label": "وقت الانتهاء",
+  "routine.settings.endTime.help":
+    "في هذا الوقت، يوقف OpenBot المهمة الدورية وينشر تحديثًا واحدًا في الدردشة. يمكن للوكيل إنهاؤها قبل ذلك عند اكتمال المهمة.",
+  "routine.settings.endTime.add": "إضافة وقت الانتهاء",
+  "routine.settings.endTime.remove": "إزالة وقت الانتهاء",
+  "routine.settings.endsAt": "تنتهي {time}",
+  "routine.settings.endedDone": "اكتملت · {time}",
+  "routine.settings.endedCutoff": "توقفت عند وقت انتهائها · {time}",
+  "routine.settings.endTime.resumeHint": "لاستئناف هذه المهمة الدورية، عيّن وقت انتهاء لاحقًا أو أزِله.",
   "routine.webhook.domainFailed": "تعذّر حفظ النطاق.",
 } as const satisfies PartialTranslation<typeof source>;
