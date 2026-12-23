@@ -706,9 +706,9 @@
     },
     {
       "slug": "entropicmem",
-      "version": "3.0.6",
+      "version": "3.1.0",
       "featured": false,
-      "detailSha256": "1b9b0b74f0a2034dfffd666a931cd89be8580d1ce782811842454087ffd61810"
+      "detailSha256": "d1f97b5d972665bc8273af2168078948abf5b0fa034582ebf039b1a1cb869dc3"
     },
     {
       "slug": "era",

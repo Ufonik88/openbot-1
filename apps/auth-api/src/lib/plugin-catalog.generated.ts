@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "8d7807cf9b9d3355e77c93fbcdbf03b5df41c1a0c246e21da4cab046997dae20",
+  catalogSha256: "75738ec4a620b305064409a923c597d289ee053118c51ff497d8adddc35b5159",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     {
@@ -724,9 +724,9 @@ export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
     },
     {
       slug: "entropicmem",
-      version: "3.0.6",
+      version: "3.1.0",
       featured: false,
-      detailSha256: "1b9b0b74f0a2034dfffd666a931cd89be8580d1ce782811842454087ffd61810",
+      detailSha256: "d1f97b5d972665bc8273af2168078948abf5b0fa034582ebf039b1a1cb869dc3",
     },
     {
       slug: "era",
@@ -5980,11 +5980,11 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     name: "EntropicMem",
     tagline: "Local long-term memory for agents",
     description:
-      "EntropicMem gives agents durable memory on this computer: SQLite facts with full-text search, a Markdown vault, entities and relations, a timeline, and review tools. The MCP server runs locally over stdio and makes no network calls. Install the command first: `pipx install https://github.com/Ufonik88/EntropicMem/releases/download/v3.0.6/entropicmem-3.0.6-py3-none-any.whl`, then run `pipx ensurepath` once (pipx and Python 3.10+; the server is standard-library only, so no extra is needed). On first use the server creates a new v3 store under ~/.entropicmem. An existing store is served as it is and is never migrated automatically.",
+      "EntropicMem gives agents durable memory on this computer: SQLite facts with full-text search, a Markdown vault, entities and relations, a timeline, and review tools. The MCP server runs locally over stdio and makes no network calls. Install the command first: `pipx install https://github.com/Ufonik88/EntropicMem/releases/download/v3.1.0/entropicmem-3.1.0-py3-none-any.whl`, then run `pipx ensurepath` once (pipx and Python 3.10+; the server is standard-library only, so no extra is needed). On first use the server creates a new v3 store under ~/.entropicmem. An existing store is served as it is and is never migrated automatically.",
     category: "productivity",
     creatorName: "Ufonik88",
-    iconUrl: "https://raw.githubusercontent.com/Ufonik88/EntropicMem/v3.0.6/docs/assets/logo.png",
-    version: "3.0.6",
+    iconUrl: "https://raw.githubusercontent.com/Ufonik88/EntropicMem/v3.1.0/docs/assets/logo.png",
+    version: "3.1.0",
     prompts: [
       { id: "prompt-recall", text: "What do you remember about the decisions we made on this project?" },
       { id: "prompt-save", text: "Remember that this project deploys from the release branch, never from main." },
@@ -5996,7 +5996,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
         name: "EntropicMem",
         description:
           "Local memory search, writes, corrections and history over the EntropicMem MCP stdio server. No key and no network call.",
-        iconUrl: "https://raw.githubusercontent.com/Ufonik88/EntropicMem/v3.0.6/docs/assets/logo.png",
+        iconUrl: "https://raw.githubusercontent.com/Ufonik88/EntropicMem/v3.1.0/docs/assets/logo.png",
         server: { name: "entropicmem", transport: "stdio", command: "entropicmem-mcp", args: [] },
       },
     ],
