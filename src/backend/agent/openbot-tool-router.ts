@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
+import { chatPageLink } from "@openbot/contracts/chat-page-links";
 import {
   CHAT_BACKDROP_ITEM_TYPE,
   chatVisualItemType,
@@ -646,12 +647,14 @@ export interface OpenBotToolRouterHooks {
   emitError(code: string, error: unknown, agentId?: string): void;
   redactMcp(text: string): string;
   redactMcpForAgent(text: string): string;
+  redactModelText(text: string): string;
   runsTurn(agentId: string): boolean;
   interrupt(agentId: string, turnId: string, mayStop: () => boolean): Effect.Effect<boolean, ToolOperationFailed>;
   turnActivity(agentId: string, turnId: string | null): { startedAt: number | null; lastEventAt: number | null };
   storedActivity(): ReadonlyMap<string, number>;
   turnUnfinished(turnId: string): boolean;
   startedTask(turnId: string): void;
+  toolSucceeded(turnId: string, tool: string, args: unknown): void;
   requestNoUpdate(
     agentId: string,
     threadId: string,
@@ -735,6 +738,7 @@ export interface OpenBotToolRouterOptions {
   clientComputer?: ClientComputer | null | undefined;
   fromChrome?: ((deliveryId: string) => boolean) | undefined;
   sentHere?: ((deliveryId: string) => boolean) | undefined;
+  channelPeople?: ((deliveryId: string) => ReadonlySet<string> | undefined) | undefined;
   hooks: OpenBotToolRouterHooks;
 }
 
@@ -805,6 +809,7 @@ export class OpenBotToolRouter {
   readonly #clientComputer: ClientComputer | null;
   readonly #fromChrome: (deliveryId: string) => boolean;
   readonly #sentHere: (deliveryId: string) => boolean;
+  readonly #channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined;
   readonly #attachments: AttachmentGateway;
   readonly #channels: ChannelService;
   readonly #messaging: MessagingThreads;
@@ -897,6 +902,7 @@ export class OpenBotToolRouter {
     this.#clientComputer = options.clientComputer ?? null;
     this.#fromChrome = options.fromChrome ?? (() => false);
     this.#sentHere = options.sentHere ?? (() => false);
+    this.#channelPeople = options.channelPeople ?? (() => undefined);
     this.#attachments = options.attachments;
     this.#channels = options.channels;
     this.#messaging = options.messaging;
@@ -1470,6 +1476,8 @@ export class OpenBotToolRouter {
               ),
               Effect.tap((result) =>
                 Effect.sync(() => {
+                  if (result.success)
+                    this.#hooks.toolSucceeded(toolRequest.params.turnId, tool, toolRequest.params.arguments);
                   client.respond(toolRequest.id, this.#observeTool(toolRequest.params, result));
                 }),
               ),
@@ -2870,7 +2878,7 @@ export class OpenBotToolRouter {
         contentItems: [
           {
             type: "inputText",
-            text: "This chat has no active channel assignment. Channel tools work only inside a channel task. To give work to a channel from this chat, use openbot.list_channels and openbot.send_to_channel. Use openbot.send_message for direct teammate work.",
+            text: "This chat has no active channel assignment. Channel tools work only inside a channel task. To give work to a channel from this chat, use openbot.list_channels and openbot.send_to_channel. To post an update there that needs no work, call openbot.send_to_channel with note: true. Use openbot.send_message for direct teammate work.",
           },
         ],
       };
@@ -2909,6 +2917,7 @@ export class OpenBotToolRouter {
           "This request came from an external chat, and a channel result cannot go back to it. Ask the channel members with send_message instead, then answer the one who asked.",
         );
       const args = sendToChannelToolSchema.parse(params.arguments, { reportInput: true });
+      if (args.note) return yield* this.#postChannelNote(params, senderAgentId, args);
       const senderTaskId = this.#tasks.taskForThread(executionThreadId);
       const channel = yield* this.#channels.handoff({
         operationId: toolCallIdempotencyKey(params),
@@ -3423,6 +3432,12 @@ export class OpenBotToolRouter {
               toToolOperationFailed,
             ),
         this.#turnMemberAccess(senderAgentId, params.turnId),
+        {
+          agentId: senderAgentId,
+          taskId: this.#tasks.taskForThread(executionThreadId),
+          turnId: params.turnId,
+          requesterIds: this.#memberRequesters(senderAgentId, params.turnId),
+        },
       );
       if (workflowResult) return workflowResult;
     }
@@ -3631,12 +3646,13 @@ export class OpenBotToolRouter {
       }
       const installed = this.#marketplaceAppServer(args.app);
       if (installed && this.#mcpServers) {
+        const caller = { agentId: senderAgentId, threadId: executionThreadId };
         if (!inAgentTask)
-          return yield* marketplaceAppStatus(this.#mcpServers, installed, (config) =>
+          return yield* marketplaceAppStatus(this.#mcpServers, installed, caller, (config) =>
             toolStep(() => this.#postMcpSignInCard(senderAgentId, executionThreadId, params.turnId, config)),
           );
         let needsSignIn = false;
-        const status = yield* marketplaceAppStatus(this.#mcpServers, installed, () =>
+        const status = yield* marketplaceAppStatus(this.#mcpServers, installed, caller, () =>
           Effect.sync(() => {
             needsSignIn = true;
           }),
@@ -3792,9 +3808,15 @@ export class OpenBotToolRouter {
     if (!parsed.success) return openBotToolFailure(profileToolErrorMessage(parsed.error));
     const args = parsed.data;
     const messageId = visualReplyMessageId(params.threadId, params.turnId, params.callId);
-    const shown = this.#remoteChatContent()
-      ? { status: "shown", messageId }
-      : { status: "shown", messageId, static: true, note: STATIC_PAGE_NOTE };
+    const servesExternalChat =
+      Boolean(this.#messaging.store.linkForThread(executionThreadId)) ||
+      this.#mailbox.turnServesExternalChat(senderAgentId, params.turnId);
+    const shown = {
+      status: "shown",
+      messageId,
+      ...(servesExternalChat ? {} : { link: chatPageLink(args.title, messageId) }),
+      ...(this.#remoteChatContent() ? {} : { static: true, note: STATIC_PAGE_NOTE }),
+    };
     if (
       this.#conversation.ensureSnapshot(senderAgentId, executionThreadId).messages.some(({ id }) => id === messageId)
     ) {
@@ -4242,6 +4264,7 @@ export class OpenBotToolRouter {
     return yield* handleMcpServerTool(agentServers, {
       tool: params.tool,
       agentId,
+      threadId,
       arguments: params.arguments,
       approve: (reason, cwd) =>
         this.#attention
@@ -4531,11 +4554,16 @@ export class OpenBotToolRouter {
     return member !== undefined && (this.#channels.hooks.remotePerson?.(member.id) ?? false);
   }
 
-  #turnRequesters(agentId: string, turnId: string): string[] {
+  #turnRequesters(
+    agentId: string,
+    turnId: string,
+    channelPeople: (deliveryId: string) => ReadonlySet<string> | undefined = () => undefined,
+  ): string[] {
     const ids = new Set<string>();
     for (const { delivery } of this.#mailbox.findDeliveriesByTurn(agentId, turnId)) {
       if (delivery.sender.kind !== "user") continue;
-      ids.add(this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID);
+      const sender = this.#mailbox.senderMember(delivery.messageId)?.id ?? SIGNED_OUT_CHANNEL_MEMBER_ID;
+      for (const id of channelPeople(delivery.id) ?? [sender]) ids.add(id);
     }
     return [...ids];
   }
@@ -4557,7 +4585,7 @@ export class OpenBotToolRouter {
   #chromeRequesters(agentId: string, turnId: string): string[] {
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
     return deliveries.some(({ delivery }) => this.#fromChrome(delivery.id))
-      ? this.#turnRequesters(agentId, turnId)
+      ? this.#turnRequesters(agentId, turnId, this.#channelPeople)
       : [];
   }
 
@@ -5220,6 +5248,39 @@ export class OpenBotToolRouter {
     Effect.catchDefect((cause) => Effect.fail(new ToolOperationFailed({ cause }))),
     Effect.uninterruptible,
   );
+
+  readonly #postChannelNote = Effect.fn("OpenBotToolRouter.postChannelNote")(function* (
+    this: OpenBotToolRouter,
+    params: DynamicToolCallParams,
+    senderAgentId: string,
+    args: z.infer<typeof sendToChannelToolSchema>,
+  ) {
+    const unsupported = [
+      ...(args.recipientAgentIds?.length ? ["recipientAgentIds"] : []),
+      ...(args.paths?.length ? ["paths"] : []),
+      ...(Object.keys(args.historyScope ?? {}).length ? ["historyScope"] : []),
+    ];
+    if (unsupported.length)
+      return openBotToolFailure(
+        `Nothing was posted. A note has only channelId and text, so it cannot use ${unsupported.join(", ")}. For an update, call openbot.send_to_channel again without them. To give members work or files, call it without note.`,
+      );
+    const outcome = yield* this.#channels.postAgentNote({
+      operationId: toolCallIdempotencyKey(params),
+      channelId: args.channelId,
+      agentId: senderAgentId,
+      text: this.#hooks.redactModelText(args.text),
+    });
+    if (outcome !== "posted")
+      return openBotToolFailure(
+        `Nothing was posted: this channel ${outcome === "archived" ? "is archived" : "does not exist"}. Call openbot.list_channels for the open channels.`,
+      );
+    return openBotToolResult({
+      status: "posted",
+      note: true,
+      channelId: args.channelId,
+      next: "The note is in the channel under your name. Nobody works on it and no answer comes back. Continue your own work. For work, call openbot.send_to_channel without note.",
+    });
+  });
 
   readonly #sendNoteToOwnChat = Effect.fn("OpenBotToolRouter.sendNoteToOwnChat")(
     function* (

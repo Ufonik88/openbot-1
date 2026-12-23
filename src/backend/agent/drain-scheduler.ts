@@ -11,7 +11,7 @@ import {
   type TeamRole,
 } from "@openbot/contracts/ipc";
 import type { ClientComputerInfo } from "@openbot/contracts/team-protocol/client-computer-v1";
-import { isFixedSourceText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
+import { isFixedSourceText, isPoolSignInText, matchingSourceKeys, sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { classifyFailure } from "@openbot/telemetry";
 import { classifyUserError } from "@openbot/user-errors";
@@ -271,6 +271,7 @@ export class DrainScheduler {
   readonly #requeuedAtLimit = new Set<string>();
   readonly #settingsHolds = new Map<string, number>();
   readonly #providerTurnHolds = new Set<string>();
+  readonly #taskTurnPasses = new Map<string, Set<string>>();
   readonly #busyRetries = new Map<string, SessionRetry>();
   readonly #stoppedTurnRechecks = new Map<string, object>();
   readonly #drainCalls = new Map<string, number>();
@@ -487,7 +488,11 @@ export class DrainScheduler {
     if (ownTaskId !== null) {
       if (this.#tasks.threadId(ownTaskId) === null) return "task-closed";
       const extraChannelTurns = Math.max(0, this.#runningChannelTurns(agentId, null) - 1);
-      if (this.#runningTasks(agentId, ownTaskId) + extraChannelTurns >= this.#tasks.limit(agentId)) return "task-limit";
+      if (
+        this.#runningTasks(agentId, ownTaskId) + extraChannelTurns >= this.#tasks.limit(agentId) &&
+        !this.#passesTaskLimit(lane)
+      )
+        return "task-limit";
     }
     const agent = this.#store.get(agentId);
     if (
@@ -525,6 +530,18 @@ export class DrainScheduler {
     if (taskId === null && this.#nextRunsOnMainThread(agentId) && this.#hooks.waitsForStoppedTurn(agentId))
       return "stopped-turn";
     return null;
+  }
+
+  #passesTaskLimit(lane: Lane): boolean {
+    const pass = this.#taskTurnPasses.get(laneKey(lane));
+    if (!pass) return false;
+    const head = this.#mailbox.nextQueued(lane.agentId, lane.taskId)?.delivery.id;
+    return head !== undefined && pass.has(head);
+  }
+
+  releaseTaskQueue(agentId: string, taskId: string, turnDeliveryIds: readonly string[]): void {
+    const waiting = this.#mailbox.laneQueuedIds(agentId, taskId, true);
+    this.#taskTurnPasses.set(laneKey({ agentId, taskId }), new Set([...waiting, ...turnDeliveryIds]));
   }
 
   #reportHold(lane: Lane, reason: string): void {
@@ -841,6 +858,7 @@ export class DrainScheduler {
     for (const keys of [this.#drainingLanes, this.#scheduledDrains, this.#slotWaiters, this.#providerTurnHolds])
       for (const key of [...keys]) if (ofAgent(key)) keys.delete(key);
     for (const key of [...this.#reportedHolds.keys()]) if (ofAgent(key)) this.#reportedHolds.delete(key);
+    for (const key of [...this.#taskTurnPasses.keys()]) if (ofAgent(key)) this.#taskTurnPasses.delete(key);
     for (const key of [...this.#turnModels.keys()]) if (ofAgent(key)) this.#turnModels.delete(key);
     this.#requeuedAtLimit.delete(agentId);
     this.#drainCalls.delete(agentId);
@@ -853,6 +871,7 @@ export class DrainScheduler {
   dispose(): void {
     this.#startRetry.dispose();
     this.#busyRetries.clear();
+    this.#taskTurnPasses.clear();
     this.#stoppedTurnRechecks.clear();
     this.#drainingLanes.clear();
     this.#scheduledDrains.clear();
@@ -1732,7 +1751,8 @@ export class DrainScheduler {
             return;
           }
           const timeout = error instanceof Error ? error.message : String(error);
-          const startFailedAfterMoveUp = leavesMoveUp && (messagingDelivery || !isPlanLimitDiagnostic(timeout));
+          const startFailedAfterMoveUp =
+            leavesMoveUp && (messagingDelivery || isPoolSignInText(timeout) || !isPlanLimitDiagnostic(timeout));
           if ((error instanceof TimeoutError || sessionOpenTimedOut || startFailedAfterMoveUp) && mayFailOver) {
             this.#usageLimits.failed(
               delivery.recipientAgentId,
@@ -1745,6 +1765,15 @@ export class DrainScheduler {
               false,
               false,
               requestedRun,
+              signInRequired
+                ? "authentication"
+                : signInUnreachable
+                  ? "network"
+                  : error instanceof ProviderExitedBeforeStartError
+                    ? "provider_exited"
+                    : error instanceof TimeoutError || sessionOpenTimedOut
+                      ? "timeout"
+                      : classifyFailure(timeout),
             );
             logger.warn("The turn did not start on the agent's model. The agent moves to its backup model.", {
               agentId: delivery.recipientAgentId,
@@ -1772,7 +1801,7 @@ export class DrainScheduler {
               ? sourceText(stoppedKey, { provider: providerLabel(providerForAgent(recipient)) })
               : null;
           const reason = threadInUse ? sourceText("error.provider.codexThreadInUse") : (stoppedReason ?? detail);
-          if (!messagingDelivery && isPlanLimitDiagnostic(reason)) {
+          if (!messagingDelivery && !isPoolSignInText(reason) && isPlanLimitDiagnostic(reason)) {
             if (!channelDelivery) {
               for (const item of batch)
                 yield* this.#mailbox.restoreQueued(item.delivery.id).pipe(toDeliveryStartFailed);
@@ -2227,6 +2256,7 @@ export class DrainScheduler {
       return error.message;
     const signInText = error instanceof ProviderSignInError || (this.#providers.signInRequired(provider) && statusText);
     if (signInText && isFixedSourceText(error.message)) return error.message;
+    if (signInText && isPoolSignInText(error.message)) return this.#hooks.redactMcp(error.message);
     if (signInText || classifyUserError(error) === "auth")
       return sourceText("error.provider.signInExpired", { provider: providerLabel(provider) });
     return null;

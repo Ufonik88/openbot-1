@@ -272,6 +272,19 @@ const server = createServer((request, response) => {
     setTimeout(() => response.destroy(), 30_000).unref();
     return;
   }
+  if (url.pathname.startsWith("/file-input-")) {
+    const hidden = '<input type="file" hidden><input type="file" hidden>';
+    const pages: Record<string, string> = {
+      "/file-input-late": `<p>Loading</p>${hidden}<script>addEventListener('load', () => setTimeout(() => { document.querySelector('p').outerHTML = '<button>New order</button>'; }, 200));</script>`,
+      "/file-input-picture": `${hidden}<div style="width:300px;height:200px;background:#c33"></div>`,
+      "/file-input-article": `${hidden}<button>Read</button><p>${"Long article text. ".repeat(20)}</p>`,
+      "/file-input-long": `${hidden}${Array.from({ length: 200 }, (_, index) => `<p><button>Row ${index + 1}</button></p>`).join("")}`,
+      "/file-input-label": `<label for="file">Choose file</label><input id="file" type="file" aria-label="Report" onchange="document.querySelector('label').textContent = this.files[0].name; document.body.dataset.uploads = Number(document.body.dataset.uploads ?? 0) + 1">`,
+    };
+    response.setHeader("content-type", "text/html; charset=utf-8");
+    response.end(pages[url.pathname]);
+    return;
+  }
   if (url.pathname === "/settle") {
     response.setHeader("content-type", "text/plain; charset=utf-8");
     setTimeout(() => response.end("settled"), 100);
@@ -358,6 +371,7 @@ const server = createServer((request, response) => {
     const acceptOnly = url.searchParams.has("accept-only");
     const manual = url.searchParams.has("manual");
     const shadow = url.searchParams.has("shadow");
+    const pageAction = url.searchParams.get("page-action");
     const banner = shadow
       ? `<div id="notice" style="position:fixed;bottom:0;left:0;right:0;padding:16px;background:#eee">
         <banner-text></banner-text><banner-actions></banner-actions>
@@ -367,6 +381,24 @@ const server = createServer((request, response) => {
         <button onclick="decide('accepted')">Accept all</button>
         ${acceptOnly ? "" : `<button onclick="decide('rejected')">Reject all</button>`}
       </div>`;
+    const rejectApplicant = `<output>banner</output>
+      <button onclick="document.querySelector('output').textContent = 'rejected'">Reject</button>`;
+    const pageActionBar = `<div style="position:sticky;bottom:0;padding:16px;background:#eee">${rejectApplicant}</div>`;
+    const pageActionPages: Record<string, string> = {
+      footer: `<div id="app">
+        <main>${pageActionBar}</main>
+        <footer><a href="/legal">Cookies, privacy and terms</a></footer>
+      </div>`,
+      shell: `<div id="app" style="position:fixed;inset:0;overflow:auto">
+        <main><h1>Candidate</h1>${pageActionBar}<button>Accept</button></main>
+        <footer><a href="/terms">Terms of use</a> <a href="/cookies">How we use cookies</a></footer>
+      </div>`,
+      drawer: `<div role="dialog" style="position:fixed;top:0;right:0;width:400px;height:500px">
+        <h2>Candidate</h2><p>Applied for: Engineer</p><h3>Resume</h3>
+        <p>Our site uses secure session cookies.</p>
+        ${rejectApplicant}<button>Accept</button>
+      </div>`,
+    };
     const components = `
         customElements.define("banner-text", class extends HTMLElement {
           connectedCallback() { this.attachShadow({ mode: "open" }).innerHTML = "<p>We use cookies to improve this site.</p>"; }
@@ -380,7 +412,7 @@ const server = createServer((request, response) => {
     response.setHeader("content-type", "text/html; charset=utf-8");
     response.end(`<!doctype html>
       <title>Cookie banner</title>
-      <main><output>banner</output></main>
+      ${(pageAction && pageActionPages[pageAction]) ?? "<main><output>banner</output></main>"}
       ${acceptOnly ? banner : ""}
       <script>
         function decide(value) {
@@ -388,7 +420,7 @@ const server = createServer((request, response) => {
           document.getElementById("notice").remove();
         }
         ${shadow ? components : ""}
-        ${acceptOnly || manual ? "" : `setTimeout(() => document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(banner)}), 300);`}
+        ${acceptOnly || manual || pageAction ? "" : `setTimeout(() => document.body.insertAdjacentHTML("beforeend", ${JSON.stringify(banner)}), 300);`}
       </script>`);
     return;
   }
@@ -662,6 +694,7 @@ const SCENARIOS = [
   "takeover-stuck-page",
   "slow-script-page",
   "select-postback",
+  "file-input-pages",
 ];
 
 void main().catch((error) => {
@@ -771,6 +804,8 @@ async function main(): Promise<void> {
           await runCookieBannerScenario(browser, origin);
         } else if (scenario === "select-postback") {
           await runSelectPostbackScenario(browser, origin);
+        } else if (scenario === "file-input-pages") {
+          await runFileInputPagesScenario(browser, origin, temporaryRoot);
         } else {
           const { tab, contents } = await openTabWithContents(browser, `${origin}/v2`, "smoke-thread", "smoke-bot");
           try {
@@ -864,6 +899,7 @@ async function main(): Promise<void> {
     await runDoubleClickScenario(browser, origin);
     await runRedirectNavigationScenario(browser, origin);
     await runSelectPostbackScenario(browser, origin);
+    await runFileInputPagesScenario(browser, origin, temporaryRoot);
     await runStalledOpenScenario(browser, origin);
     const v2Tab = await runCauseEffect(browser.open(`${origin}/v2`, "smoke-thread", "smoke-bot"));
     const v2Contents = webContents
@@ -4120,6 +4156,41 @@ async function waitForKeyInput(browser: BrowserHost, tabId: string, contents: We
   if (!landed) throw new Error("The view never delivered a native key event to the page.");
 }
 
+async function runFileInputPagesScenario(browser: BrowserHost, origin: string, temporaryRoot: string): Promise<void> {
+  const report: Record<string, boolean> = {};
+  const read = async (page: string) => {
+    const { tab, contents } = await openTabWithContents(browser, `${origin}/${page}`, "smoke-thread", "smoke-bot");
+    const result = await callBrowserTool(browser, "snapshot", { tabId: tab.id, image: "auto" });
+    return { tab, contents, result, hasImage: result.contentItems.some((item) => item.type === "inputImage") };
+  };
+  const late = await read("file-input-late");
+  report.lateContentRead = JSON.stringify(toolTextPayload(late.result)).includes("New order");
+  await runCauseEffect(browser.close(late.tab.id));
+  for (const page of ["file-input-picture", "file-input-article"]) {
+    const { tab, hasImage } = await read(page);
+    report[`${page}-image`] = hasImage;
+    await runCauseEffect(browser.close(tab.id));
+  }
+  const long = await read("file-input-long");
+  const rows = (await runCauseEffect(browser.snapshot(long.tab.id))).elements;
+  report.longPageListsAllControls = rows.some((element) => element.name === "Row 200");
+  report.longPageListsFileInput = rows.some((element) => element.tag === "input");
+  await runCauseEffect(browser.close(long.tab.id));
+  const { tab, contents } = await read("file-input-label");
+  const { elements, revision } = await runCauseEffect(browser.snapshot(tab.id));
+  const target = { kind: "ref", ref: elements.find((element) => element.name === "Report")?.ref, revision };
+  const path = join(temporaryRoot, "report.txt");
+  await writeFile(path, "report fixture");
+  await callBrowserTool(browser, "upload_files", { tabId: tab.id, target, paths: [path] });
+  await callBrowserTool(browser, "upload_files", { tabId: tab.id, target, paths: [path] });
+  report.sameRefUploadsTwice = (await contents.executeJavaScript("document.body.dataset.uploads", true)) === "2";
+  await runCauseEffect(browser.close(tab.id));
+  await mkdir(".openbot-build", { recursive: true });
+  await writeFile(".openbot-build/browser-file-input-pages.json", JSON.stringify(report, null, 2));
+  if (Object.values(report).includes(false))
+    throw new Error(`A file input changed how a page is read: ${JSON.stringify(report)}`);
+}
+
 async function runDoubleClickScenario(browser: BrowserHost, origin: string): Promise<void> {
   const doubleUrl = `${origin}/blocking-frame?double-click`;
   const doubleTab = await runCauseEffect(browser.open(doubleUrl, "smoke-thread", "smoke-bot"));
@@ -5069,6 +5140,11 @@ async function runCookieBannerScenario(browser: BrowserHost, origin: string): Pr
   const shadow = await openBanner("?shadow", true);
   const acceptOnly = await openBanner("?accept-only", true);
   const takeover = await openBanner("?manual", true);
+  const pageActions = [
+    { name: "footer", ...(await openBanner("?page-action=footer", true)) },
+    { name: "shell", ...(await openBanner("?page-action=shell", true)) },
+    { name: "drawer", ...(await openBanner("?page-action=drawer", true)) },
+  ];
   const { tab: personTab, contents: person } = await openBanner("", false);
   try {
     const output = (contents: WebContents) =>
@@ -5079,6 +5155,11 @@ async function runCookieBannerScenario(browser: BrowserHost, origin: string): Pr
     await waitFor(async () => (await output(shadow.contents)) === "rejected", "the shadow banner to be refused");
     await waitFor(async () => (await consentScript(acceptOnly.contents)) !== null, "the script in the accept-only tab");
     const acceptOnlyOutput = await trackStep("read the accept-only output", () => output(acceptOnly.contents));
+    const pageActionTabs: Record<string, string> = {};
+    for (const { name, contents } of pageActions) {
+      await waitFor(async () => (await consentScript(contents)) !== null, `the script in the page action ${name} tab`);
+      pageActionTabs[name] = await trackStep(`read the page action ${name} output`, () => output(contents));
+    }
     await waitFor(async () => (await consentScript(takeover.contents)) === true, "the script in the takeover tab");
     await trackStep("begin the takeover", () => runCauseEffect(browser.beginTakeover(takeover.tab.id)));
     await waitFor(
@@ -5090,10 +5171,16 @@ async function runCookieBannerScenario(browser: BrowserHost, origin: string): Pr
     const personOutput = await trackStep("read the person's output", () => output(person));
     const report = {
       status:
-        acceptOnlyOutput === "banner" && personScript === null && personOutput === "banner" ? "passed" : "issues_found",
+        acceptOnlyOutput === "banner" &&
+        Object.values(pageActionTabs).every((value) => value === "banner") &&
+        personScript === null &&
+        personOutput === "banner"
+          ? "passed"
+          : "issues_found",
       agentTab: "rejected",
       shadowTab: "rejected",
       acceptOnlyTab: acceptOnlyOutput,
+      pageActionTabs,
       takeoverTab: "stopped",
       personTab: { output: personOutput, consentScript: personScript },
     };
@@ -5105,6 +5192,8 @@ async function runCookieBannerScenario(browser: BrowserHost, origin: string): Pr
     await trackStep("close the shadow cookie banner tab", () => runCauseEffect(browser.close(shadow.tab.id)));
     await trackStep("close the accept-only cookie banner tab", () => runCauseEffect(browser.close(acceptOnly.tab.id)));
     await trackStep("close the takeover cookie banner tab", () => runCauseEffect(browser.close(takeover.tab.id)));
+    for (const { name, tab } of pageActions)
+      await trackStep(`close the page action ${name} tab`, () => runCauseEffect(browser.close(tab.id)));
     await trackStep("close the person's cookie banner tab", () => runCauseEffect(browser.close(personTab.id)));
   }
 }
