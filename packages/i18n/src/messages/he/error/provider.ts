@@ -30,10 +30,16 @@ export const messages = {
     "{provider} הריץ את ההודעה הזו בלי הכלים של OpenBot, ולכן הסוכן לא יכול היה להגיע לחברי הצוות שלו, להשתמש בדפדפן או לצרף קבצים. יש לנסות שוב.",
   "error.provider.acpToolsMissingInChat":
     "{provider} לא טען את הכלים של OpenBot בצ׳אט הזה, ולכן הסוכן לא יכול כאן להגיע לחברי הצוות שלו, להשתמש בדפדפן או לצרף קבצים. יש להתחיל צ׳אט חדש כדי לטעון אותם שוב.",
+  "error.provider.acpRefusesOpenBotTools":
+    "{provider} לא מקבל את הכלים של OpenBot, ולכן הסוכן הזה עובד בלעדיהם. הוא לא יכול להגיע לחברי הצוות שלו, להשתמש בדפדפן, לצרף קבצים או להשתמש בשרתי ה-MCP שלך.",
   "error.provider.acpOwnMcpServerFailed":
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, ולכן התשובה נעצרה. השרת הזה נמצא בהגדרות {provider} שלך, ולא ב-OpenBot. הסר את השרת משם או תקן אותו, ואז התחל צ׳אט חדש.",
   "error.provider.endpointsReadOnly":
     "נקודות הקצה השמורות נכתבו בגרסה חדשה יותר של OpenBot, או שלא ניתן לקרוא את הקובץ. יש לעדכן את OpenBot כדי לשנות אותן.",
+  "error.provider.endpointsNewer":
+    "גרסה חדשה יותר של OpenBot כתבה את נקודות הקצה השמורות. יש לעדכן את OpenBot כדי לשנות אותן.",
+  "error.provider.endpointsUnreadable":
+    "OpenBot לא יכול לקרוא את נקודות הקצה השמורות, ולכן השינוי לא נשמר. בהגדרות שרת ← ספקים ← ספק מותאם אישית, יש להתחיל רשימה חדשה ואז לנסות שוב.",
   "error.provider.endpointNoSecureStorage":
     "במחשב הזה אין אחסון מאובטח, ולכן לא ניתן לשמור מפתח API או כותרת. יש להסיר אותם, או להשתמש בנקודת קצה שלא דורשת פרטי הזדהות.",
   "error.provider.endpointDuplicate": "כבר נשמרה נקודת קצה עם מזהה הספק הזה. יש להסיר אותה קודם, או להשתמש במזהה אחר.",
@@ -144,6 +150,7 @@ export const messages = {
   "error.provider.headerNameTooLong": "שם של כותרת ארוך מדי.",
   "error.provider.headerNameDuplicate": "לשתי כותרות יש אותו שם.",
   "error.provider.headerValueInvalid": "ערך של כותרת חסר או ארוך מדי.",
+  "error.provider.headerValueCharacter": "בערך של כותרת יש תו ש-HTTP לא מאפשר.",
   "error.provider.headerValueMissing": "הכותרת {name} דורשת ערך.",
   "error.provider.apiKeyTooLong": "מפתח ה-API ארוך מדי.",
   "error.provider.localOnly": "אפשר לשנות ספקים רק במחשב שמריץ את הסוכנים.",
@@ -167,6 +174,8 @@ export const messages = {
     "Claude CLI נמצא אך לא ניתן להפעיל אותו. יש להריץ `claude --version` בטרמינל חדש.",
   "error.provider.claudeManagedNotStarted": "Claude הורד אך לא ניתן להפעיל אותו. יש להוריד אותו שוב ב-OpenBot.",
   "error.provider.claudeMissing": "Claude לא הורד. יש להוריד אותו ב-OpenBot כדי להמשיך.",
+  "error.provider.claudeCannotReadOpenBotFiles":
+    "Claude Code זה לא יכול לפתוח את הקבצים ש-OpenBot נותן לו. זה יכול לקרות כשהוא פועל ב-WSL. אם ב„ספקים” מופיע „השתמש בגרסה של OpenBot” עבור Claude, יש לבחור בו. אם לא, יש להסיר את Claude Code זה מ-PATH במחשב שמריץ את OpenBot ולהפעיל מחדש את OpenBot.",
   "error.provider.grokOutdated": "Grok CLI {version} ישן מדי. OpenBot דורש גרסה 1.0.5 ומעלה.",
   "error.provider.grokNotStarted": "Grok CLI נמצא אך לא ניתן להפעיל אותו.",
   "error.provider.grokNotStartedHint": "Grok CLI נמצא אך לא ניתן להפעיל אותו. יש להריץ `grok --version` בטרמינל חדש.",
@@ -257,6 +266,8 @@ export const messages = {
     "נקודת הקצה ״{provider}״ בכתובת {host} לא קיבלה את החיבור, או סגרה אותו. יש לוודא שהשרת שלה פועל ושחומת אש או פרוקסי לא חוסמים אותה. ואז לנסות שוב.\n{detail}",
   "error.provider.customEndpointCertificate":
     "המחשב שמריץ את OpenBot לא סומך על אישור האבטחה של נקודת הקצה ״{provider}״ בכתובת {host}. בהגדרות שרת ← ספקים, יש להשתמש בכתובת עם אישור מהימן, או להוסיף את האישור למחשב הזה. ואז לנסות שוב.\n{detail}",
+  "error.provider.customEndpointRequestNotFound":
+    "נקודת הקצה ״{provider}״ בכתובת {host} לא מצאה את המודל הזה או את כתובת הבקשה. בהגדרות שרת ← ספקים, יש לבדוק את כתובת הבסיס ואת מזהה המודל של ״{provider}״. או לבחור מודל אחר. ואז לנסות שוב.\n{detail}",
   "error.provider.customEndpointUnreachable":
     "OpenBot לא הצליח להתחבר לנקודת הקצה ״{provider}״ בכתובת {host}. יש לבדוק את כתובת הבסיס שלה בהגדרות שרת ← ספקים, ואת חיבור הרשת של המחשב שמריץ את OpenBot. ואז לנסות שוב.\n{detail}",
   "error.provider.opencodeKeyExpired":
@@ -295,12 +306,18 @@ export const messages = {
   "error.provider.opencodeProviderFailed":
     "ספק המודלים נכשל מצדו. החיבור שלך אינו הסיבה. יש לנסות שוב מאוחר יותר או לבחור מודל אחר.\n{detail}",
   "error.provider.opencodeModelUnavailable": "המודל הזה אינו זמין עבורך. יש לבחור מודל אחר לסוכן הזה.\n{detail}",
+  "error.provider.opencodeRequestNotFound":
+    "ספק המודל לא מצא את המודל הזה או את כתובת הבקשה. יש לבחור מודל אחר ואז לשלוח את ההודעה שוב.\n{detail}",
   "error.provider.opencodeIncompleteReply":
     "התשובה של המודל נקטעה או שלא הייתה תקינה. יש לשלוח את ההודעה שוב או לבחור מודל אחר.\n{detail}",
   "error.provider.opencodeOutputLimit":
     "התשובה של המודל ארוכה ממגבלת הפלט שלו שלוש פעמים, ולכן התור נעצר. בחרו מאמץ נמוך יותר או מודל אחר, ואז שלחו את ההודעה שוב.",
   "error.provider.opencodeOutputLimitEndpoint":
     "התשובה של המודל ארוכה ממגבלת הפלט שלו שלוש פעמים, ולכן התור נעצר. בהגדרות, פתחו את ספק מותאם אישית, לחצו על עריכה בנקודת הקצה הזו והגדירו פלט מרבי גדול יותר למודל הזה. או בחרו מאמץ נמוך יותר או מודל אחר.",
+  "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
+    "התשובה של המודל ארוכה ממגבלת הפלט שלו שלוש פעמים, ולכן התור נעצר. בהגדרות, פתחו את ספק מותאם אישית, לחצו על עריכה בנקודת הקצה הזו והגדירו פלט מרבי גדול יותר למודל הזה. או בחרו מודל אחר.",
+  "error.provider.opencodeOutputLimitNoLowerEffort":
+    "התשובה של המודל ארוכה ממגבלת הפלט שלו שלוש פעמים, ולכן התור נעצר. בחרו מודל אחר, ואז שלחו את ההודעה שוב.",
   "error.provider.opencodeContextFull":
     "הצ׳אט הזה מילא את חלון ההקשר של המודל, ולכן לא נשאר למודל מקום לענות. יש לכווץ את ההקשר או להתחיל צ׳אט חדש, ואז לשלוח את ההודעה שוב.",
   "error.provider.opencodeReasoningOverlap":
@@ -334,7 +351,10 @@ export const messages = {
     "OpenCode לא הצליח לפתוח את מסד הנתונים שלו כי גרסה חדשה יותר של OpenCode שינתה אותו. יש לעדכן את OpenCode לגרסה 2 ומעלה ואז לנסות שוב.",
   "error.provider.grokDefaultModelNotAllowed":
     "Grok לא הופעל כי ההגדרה allowed_models בקובץ התצורה שלו לא כוללת את מודל ברירת המחדל שלו. הוסיפו את מודל ברירת המחדל ל-allowed_models, או הסירו את allowed_models, ואז נסו שוב.",
+  "error.provider.hermesContextTooSmall":
+    "Hermes לא התחיל כי חלון ההקשר של מודל ברירת המחדל שלו קטן מ-64,000 הטוקנים ש-Hermes צריך. ב-Ollama, ב-LM Studio או בשרת מקומי אחר, טען את המודל עם אורך הקשר גדול יותר. או בחר מודל ברירת מחדל אחר ב-Hermes. לאחר מכן נסה שוב.",
   "error.provider.opencodeNoAnswer": "מודל OpenCode סיים את הפעולה בלי תשובה. יש לנסות שוב, או לבחור מודל אחר.",
+  "error.provider.opencodeSubagentNoAnswer": "תת-הסוכן הסתיים בלי תשובה. יש לבקש מהסוכן להריץ אותו שוב.",
   "error.provider.opencodeReasoningWithoutAnswer":
     "מודל OpenCode סיים את הפעולה אחרי החשיבה שלו, בלי תשובה. יש לנסות שוב, או לבחור מודל אחר.",
   "error.provider.opencodeToolCallsAsText":
@@ -359,6 +379,8 @@ export const messages = {
     "{provider} נעצר כשבשרת הזה היה חסר זיכרון. יש להפעיל פחות סוכנים בו־זמנית, ואז לשלוח את ההודעה שוב.",
   "error.provider.lowMemoryStoppedHosted":
     "{provider} נעצר כשבשרת הזה היה חסר זיכרון. יש להפעיל פחות סוכנים בו־זמנית, ואז לשלוח את ההודעה שוב. תוכנית גדולה יותר נותנת לשרת יותר זיכרון.",
+  "error.provider.lowMemoryStoppedComputer":
+    "{provider} נעצר כשבמחשב הזה היה חסר זיכרון. יש להפעיל פחות סוכנים בו־זמנית, ואז לשלוח את ההודעה שוב.",
   "error.provider.chatgptPageFailed": "OpenBot לא הצליח לפתוח את דף החיבור של ChatGPT.",
   "error.provider.noneReady": "אין ספק סוכנים מוכן.",
   "error.provider.claudeTurnActive": "יש להמתין לפעולה הפעילה של Claude לפני רענון ההקשר שלו.",
@@ -459,6 +481,8 @@ export const messages = {
   "error.provider.mistralSignIn": "יש להתחבר עם Mistral או להגדיר MISTRAL_API_KEY כדי להשתמש ב-Mistral.",
   "error.provider.hermesMissing": "Hermes Agent אינו מותקן. יש להתקין אותו ואז לנסות שוב.",
   "error.provider.hermesNotStarted": "Hermes Agent לא הצליח לפעול. יש להריץ `hermes --version` בטרמינל.",
+  "error.provider.hermesOutdated":
+    "Hermes Agent {version} לא יכול להתחבר ל-OpenBot ב-Windows. יש להריץ `hermes update` בטרמינל כדי לעדכן לגרסה 0.23.6 ומעלה, ואז להפעיל מחדש את OpenBot.",
   "error.provider.hermesVersionUnreadable": "לא ניתן לקרוא את הגרסה של Hermes Agent.",
   "error.provider.hermesSignIn": "יש להתחבר עם Nous Portal, או להריץ `hermes setup` בטרמינל, כדי להשתמש ב-Hermes.",
   "error.provider.hermesImageRejected":
@@ -487,6 +511,10 @@ export const messages = {
     "הצ'אט הזה נעשה ארוך מדי עבור {provider}. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט האחרונה. שלח את ההודעה שלך שוב. אם ההודעה הזו מופיעה שוב, פתח את הגדרות הסוכן והתחל צ'אט חדש.",
   "error.provider.codexContextRestarted":
     "הצ'אט הזה נעשה ארוך מדי עבור {provider}. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט האחרונה ושלח את ההודעה שלך שוב.",
+  "error.provider.codexCompactionRefused":
+    "{provider} סירב לדחוס את הצ'אט הזה. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט האחרונה. הסוכן עלול לשכוח פרטים ישנים יותר. שלח את ההודעה שלך שוב. אם ההודעה הזו מופיעה שוב, התחל צ'אט חדש.",
+  "error.provider.codexCompactionRestarted":
+    "{provider} סירב לדחוס את הצ'אט הזה. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט האחרונה ושלח את ההודעה שלך שוב. הסוכן עלול לשכוח פרטים ישנים יותר.",
   "error.provider.claudeApiKeyNoCredit":
     "אין קרדיט API במפתח Anthropic API. מינוי Claude לא משלם על בקשות עם מפתח API. אפשר להוסיף קרדיט ב-Anthropic Console, או להתחבר ל-Claude בהגדרות ולבחור את חשבון Claude בתפריט המודל של הסוכן.",
   "error.provider.claudeAccountNoCredit":
@@ -503,6 +531,8 @@ export const messages = {
     "השירות של Claude חסם את הבקשה הזו. בדרך כלל זו תקלה קצרה אצל Claude, ולא בעיה בחשבון שלך. אפשר לשלוח את ההודעה שוב בעוד כמה דקות.",
   "error.provider.foreignReasoning":
     "{provider} לא קיבל את החשיבה הקודמת בצ'אט הזה, כי חשבון או מפתח API אחר קיבל אותה. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
+  "error.provider.pinnedReasoning":
+    "{provider} לא הצליח לשלוח את הצ'אט הזה לספק מודלים שההגדרות של {provider} מתירות, כי רק הספק שיצר את החשיבה הקודמת בצ'אט הזה יכול לקרוא אותה. יש לשלוח את ההודעה שוב כדי להתחיל סשן חדש של {provider} עם היסטוריית הצ'אט.",
   "error.provider.blankHistoryText":
     "המודל לא קיבל את הצ'אט הזה, כי בהיסטוריה השמורה שלו יש הודעה ריקה. OpenBot התחיל סשן חדש של {provider} עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.duplicateToolResult":
@@ -557,6 +587,8 @@ export const messages = {
     "הצ'אט הזה נעשה גדול מדי לשליחה למודל. תמונות בצ'אט גורמות לכך לעיתים קרובות. OpenBot התחיל סשן {provider} חדש עם היסטוריית הצ'אט. נסה שוב.",
   "error.provider.opencodeSessionRejected":
     "OpenCode דחה את הבקשה ולא מסר את הסיבה. זה יכול לקרות בצ'אט ארוך או אחרי החלפת מודל. OpenBot התחיל סשן חדש של OpenCode עם היסטוריית הצ'אט. יש לנסות שוב. אם השגיאה נמשכת, יש לבחור מודל אחר או רמת מאמץ נמוכה יותר.",
+  "error.provider.opencodeRequestRefused":
+    "ספק המודל דחה את הצ'אט הזה. OpenBot התחיל סשן חדש של OpenCode עם היסטוריית הצ'אט. אם השגיאה מופיעה שוב, יש לשלוח את ההודעה בשרשור חדש או לבחור מודל אחר.\n{detail}",
   "error.provider.opencodeInputRefused":
     "המודל דחה את התוכן של הצ'אט הזה ולא מסר את הסיבה. קובץ בצ'אט, כמו PDF או תמונה, יכול לגרום לזה. OpenBot התחיל סשן חדש של OpenCode עם היסטוריית הצ'אט. יש לשלוח את ההודעה שוב בלי הקובץ, או לבחור מודל אחר.",
   "error.provider.opencodeImageRequestCancelled":
@@ -564,7 +596,7 @@ export const messages = {
   "error.provider.opencodeCompactionFailed":
     "המודל לא הצליח לסכם את הצ'אט הארוך הזה כדי לפנות מקום בחלון ההקשר. OpenBot התחיל סשן חדש של OpenCode עם היסטוריית הצ'אט. יש לנסות שוב. אם השגיאה נמשכת, יש לבחור מודל חזק יותר.",
   "error.provider.museMcpStartupFault":
-    "Muse לא הצליח להפעיל שרת MCP וחסם MCP בסשן הזה. OpenBot התחיל סשן חדש של Muse עם היסטוריית הצ'אט. יש לנסות שוב. אם השגיאה נמשכת, יש לכבות את שליטה במחשב או את שרת ה-MCP שנכשל עבור הסוכן הזה.",
+    "Muse Code לא הצליח להפעיל שרת MCP וחסם MCP בסשן הזה. OpenBot התחיל סשן חדש של Muse Code עם היסטוריית הצ'אט. יש לנסות שוב. אם השגיאה נמשכת, יש לכבות את שליטה במחשב או את שרת ה-MCP שנכשל עבור הסוכן הזה.",
   "error.provider.claudeSessionMissing":
     "Claude Code לא מצא את הסשן השמור של הצ'אט הזה. OpenBot התחיל סשן חדש של Claude Code עם היסטוריית הצ'אט. יש לנסות שוב.",
   "error.provider.claudeMcpHistoryRefused":
@@ -683,6 +715,8 @@ export const messages = {
     "חשבון {provider} הזה כבר נמצא ברשימה ({account}), אבל נדרשת בו התחברות חדשה. יש לבחור התחברות מחדש בחשבון הזה בהגדרות שרת ← ספקים.",
   "error.provider.accountNeedsSignInFromBrowser":
     "Google התחבר עם חשבון {provider} שכבר נמצא ברשימה ({account}), אבל נדרשת בו התחברות חדשה. יש לבחור התחברות מחדש בחשבון הזה. כדי להוסיף חשבון אחר, יש לבחור הוספת חשבון עם קוד ואז לבחור את החשבון בדף של Google.",
+  "error.provider.claudeAccountAlreadyAdded":
+    "חשבון Claude הזה כבר מחובר. כדי להוסיף חשבון Claude אחר, יש להתנתק מאתר Claude בדפדפן ולהוסיף את החשבון שוב.",
   "error.provider.accountDefault": "לא ניתן להסיר את חשבון {provider} הראשון.",
   "error.provider.accountUsesKey":
     "חשבון {provider} הזה משתמש במפתח ה-API השמור ואין לו התחברות. יש לשנות את המפתח בהגדרות שרת ← ספקים.",
@@ -734,45 +768,49 @@ export const messages = {
     "Pi נעצר כי מצב סביבת עבודה בלבד חוסם קובץ שהוא משתמש בו. אפשר לנסות גישה מלאה.",
   "error.provider.piThreadStopped": "Pi נעצר באופן בלתי צפוי לפני שסיים את התור הזה. שלחו הודעה כדי להמשיך.",
   "error.provider.piModelInvalid": "יש לבחור מודל Pi שכולל את הספק שלו.",
+  "error.provider.piNetwork":
+    "OpenBot לא הצליח להתחבר לספק המודלים. יש לבדוק את חיבור הרשת של המחשב שמריץ את OpenBot ואז לנסות שוב.\n{detail}",
   "error.provider.piToolInvalid": "הכלי החזיר תוצאה לא תקינה.",
   "error.provider.piSignIn": "יש להשתמש ב-/login ב-Pi במחשב המארח. יש לסגור את Pi כשההתחברות הושלמה.",
-  "error.provider.museBusy": "סשן Muse עסוק.",
-  "error.provider.museStopped": "לקוח Muse אינו פועל.",
-  "error.provider.museUnexpectedProvider": "Muse החזיר ספק מודלים לא צפוי.",
-  "error.provider.museNoActiveTurn": "ל-Muse אין פעולה פעילה להכוונה.",
-  "error.provider.museInvalidProtocol": "Muse החזיר תשובת פרוטוקול לא תקינה.",
-  "error.provider.museNotStarted": "Muse לא התחיל.",
-  "error.provider.museNativeWindows": "Muse דורש קובץ הרצה מקורי ב-Windows.",
-  "error.provider.museStartTimeout": "זמן האתחול של Muse אזל.",
-  "error.provider.museStartStopped": "Muse נעצר במהלך האתחול.",
-  "error.provider.museProtocolVersion": "גרסת פרוטוקול Muse אינה נתמכת.",
-  "error.provider.museHistoryRequired": "Muse חייב לשמור את היסטוריית הסשן.",
-  "error.provider.museRequestUnsupported": "בקשת שרת Muse אינה נתמכת.",
-  "error.provider.museConnectionFailed": "החיבור אל Muse נכשל. יש לחדש את השיחה כדי לשחזר את ההיסטוריה השמורה שלה.",
-  "error.provider.museChatStopped": "Muse נעצר במהלך התשובה הזו. יש לשלוח את ההודעה שוב.",
-  "error.provider.museUnknownSession": "סשן Muse לא מוכר.",
+  "error.provider.museBusy": "סשן Muse Code עסוק.",
+  "error.provider.museStopped": "לקוח Muse Code אינו פועל.",
+  "error.provider.museUnexpectedProvider": "Muse Code החזיר ספק מודלים לא צפוי.",
+  "error.provider.museNoActiveTurn": "ל-Muse Code אין פעולה פעילה להכוונה.",
+  "error.provider.museInvalidProtocol": "Muse Code החזיר תשובת פרוטוקול לא תקינה.",
+  "error.provider.museNotStarted": "Muse Code לא התחיל.",
+  "error.provider.museNativeWindows": "Muse Code דורש קובץ הרצה מקורי ב-Windows.",
+  "error.provider.museStartTimeout": "זמן האתחול של Muse Code אזל.",
+  "error.provider.museStartStopped": "Muse Code נעצר במהלך האתחול.",
+  "error.provider.museProtocolVersion": "גרסת פרוטוקול Muse Code אינה נתמכת.",
+  "error.provider.museHistoryRequired": "Muse Code חייב לשמור את היסטוריית הסשן.",
+  "error.provider.museRequestUnsupported": "בקשת שרת Muse Code אינה נתמכת.",
+  "error.provider.museConnectionFailed":
+    "החיבור אל Muse Code נכשל. יש לחדש את השיחה כדי לשחזר את ההיסטוריה השמורה שלה.",
+  "error.provider.museChatStopped": "Muse Code נעצר במהלך התשובה הזו. יש לשלוח את ההודעה שוב.",
+  "error.provider.museUnknownSession": "סשן Muse Code לא מוכר.",
   "error.provider.museInvalidToolResult": "תוצאת כלי OpenBot לא תקינה.",
-  "error.provider.museMcpRequired": "Muse חייב לתמוך בשרתי MCP של סשן.",
-  "error.provider.museSessionMismatch": "Muse החזיר סשן אחר.",
-  "error.provider.museCompactRejected": "Muse לא קיבל את הכיווץ.",
-  "error.provider.museTurnMismatch": "Muse החזיר פעולה אחרת.",
-  "error.provider.museHistoryMismatch": "היסטוריית Muse חצתה סשנים.",
-  "error.provider.museRecoveryFailed": "Muse לא הצליח לשחזר את האירועים החסרים.",
-  "error.provider.museHistoryStalled": "מצביע ההיסטוריה של Muse לא התקדם.",
-  "error.provider.museApprovalUnavailable": "Muse לא הציע את תשובת האישור הזו.",
-  "error.provider.museHistoryOwner": "היסטוריית Muse שייכת לסשן אחר.",
-  "error.provider.museHistoryMissing": "Muse לא החזיר היסטוריית סשן.",
-  "error.provider.museEmptyInput": "Muse צריך טקסט או תמונה.",
-  "error.provider.museMethodUnsupported": "Muse לא תומך ב-{method}.",
-  "error.provider.museTurnFailed": "הפעולה של Muse נכשלה.",
+  "error.provider.museMcpRequired": "Muse Code חייב לתמוך בשרתי MCP של סשן.",
+  "error.provider.museSessionMismatch": "Muse Code החזיר סשן אחר.",
+  "error.provider.museCompactRejected": "Muse Code לא קיבל את הכיווץ.",
+  "error.provider.museTurnMismatch": "Muse Code החזיר פעולה אחרת.",
+  "error.provider.museHistoryMismatch": "היסטוריית Muse Code חצתה סשנים.",
+  "error.provider.museRecoveryFailed": "Muse Code לא הצליח לשחזר את האירועים החסרים.",
+  "error.provider.museHistoryStalled": "מצביע ההיסטוריה של Muse Code לא התקדם.",
+  "error.provider.museApprovalUnavailable": "Muse Code לא הציע את תשובת האישור הזו.",
+  "error.provider.museHistoryOwner": "היסטוריית Muse Code שייכת לסשן אחר.",
+  "error.provider.museHistoryMissing": "Muse Code לא החזיר היסטוריית סשן.",
+  "error.provider.museEmptyInput": "Muse Code צריך טקסט או תמונה.",
+  "error.provider.museMethodUnsupported": "Muse Code לא תומך ב-{method}.",
+  "error.provider.museTurnFailed": "הפעולה של Muse Code נכשלה.",
   "error.provider.museModelUnavailable":
-    "Muse לא יכול להשתמש במודל הזה. ייתכן ש-Muse אינו זמין במדינה שבה הסוכן הזה פועל, או שלחשבון הזה אין גישה למודל. בחר מודל אחר ונסה שוב.\n{detail}",
+    "Muse Code לא יכול להשתמש במודל הזה. ייתכן ש-Muse Code אינו זמין במדינה שבה הסוכן הזה פועל, או שלחשבון הזה אין גישה למודל. בחר מודל אחר ונסה שוב.\n{detail}",
   "error.provider.museSavedKeyFailed":
-    "Muse לא הצליח להשלים את הבקשה. Muse משתמש במפתח Meta API השמור, לא בהתחברות שלך. יש להחליף את המפתח, או להסיר אותו בהגדרות כדי להשתמש בהתחברות.\n{detail}",
+    "Muse Code לא הצליח להשלים את הבקשה. Muse Code משתמש במפתח Meta API השמור, לא בהתחברות שלך. יש להחליף את המפתח, או להסיר אותו בהגדרות כדי להשתמש בהתחברות.\n{detail}",
   "error.provider.museProfileUnsupported":
-    "Muse לא יכול ליצור פרופיל בלי גישה לכלים חיצוניים. יש להשתמש בספק אחר כדי ליצור את הפרופיל, ואז לבחור ב-Muse עבור הסוכן.",
-  "error.provider.museAuthUnverified": "האימות של Muse לא אומת. יש להתחבר במחשב המארח, או להגדיר מפתח API של Meta.",
-  "error.provider.museSignIn": "יש להתחבר אל Muse במחשב המארח כדי להמשיך.",
+    "Muse Code לא יכול ליצור פרופיל בלי גישה לכלים חיצוניים. יש להשתמש בספק אחר כדי ליצור את הפרופיל, ואז לבחור ב-Muse Code עבור הסוכן.",
+  "error.provider.museAuthUnverified":
+    "האימות של Muse Code לא אומת. יש להתחבר במחשב המארח, או להגדיר מפתח API של Meta.",
+  "error.provider.museSignIn": "יש להתחבר אל Muse Code במחשב המארח כדי להמשיך.",
   "error.provider.inceptionSignIn": "יש להוסיף מפתח API של Inception כדי להמשיך.",
   "error.provider.deepseekSignIn": "יש להוסיף מפתח API של DeepSeek כדי להמשיך.",
   "error.provider.openrouterKeyLimit":

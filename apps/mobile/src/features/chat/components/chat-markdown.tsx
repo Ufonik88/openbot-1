@@ -1,9 +1,4 @@
-import {
-  type FileReferenceTone,
-  fileReferenceBadge,
-  fileReferenceName,
-  fileReferenceTone,
-} from "@openbot/brand/file-reference";
+import { fileReferenceBadge, fileReferenceName, fileReferenceTone } from "@openbot/brand/file-reference";
 import { type ChatChartSpec, chatChartHeading, chatChartSource } from "@openbot/contracts/chat-chart";
 import { chatMathStart } from "@openbot/contracts/chat-math";
 import { isChatPageToken, splitChatPages } from "@openbot/contracts/chat-page-links";
@@ -50,7 +45,7 @@ import { ChartView } from "@/shared/components/chart-view";
 import { useFontScale } from "@/shared/lib/font-scale";
 import { graphemes } from "@/shared/lib/graphemes";
 import { haptics } from "@/shared/lib/haptics";
-import { useMotionPreference } from "@/shared/lib/motion";
+import { useLoopingMotionPreference } from "@/shared/lib/motion";
 import { hasComplexScript, hasTallScript, withoutLineHeight } from "@/shared/lib/tall-script";
 import { currentText, useText } from "@/shared/lib/text";
 import {
@@ -78,6 +73,7 @@ import {
 } from "../model/chat-markdown-parser";
 import { plainMentionParts } from "../model/chat-mentions";
 import { storeCodePreview } from "../model/code-preview-store";
+import { FILE_TONE_COLORS } from "../model/file-tone-colors";
 import { isMessageFileLink, isMessageFileReference, messageLinkFilePath, webLink } from "../model/message-file-target";
 import { createReplyReveal, finishedReplyReveal, receivedTable } from "../model/reply-reveal";
 import { tableCsv } from "../model/table-copy";
@@ -242,17 +238,6 @@ function sourceEntries<T>(values: T[], source: (value: T) => string) {
     return entry;
   });
 }
-
-const FILE_TONE_COLORS: Record<FileReferenceTone, [string, string]> = {
-  source: ["--openbot-file-blue", "--openbot-file-blue-soft"],
-  script: ["--openbot-file-yellow", "--openbot-file-yellow-soft"],
-  markup: ["--openbot-file-orange", "--openbot-file-orange-soft"],
-  style: ["--openbot-file-teal", "--openbot-file-teal-soft"],
-  data: ["--openbot-file-green", "--openbot-file-green-soft"],
-  document: ["--openbot-file-red", "--openbot-file-red-soft"],
-  media: ["--openbot-file-pink", "--openbot-file-pink-soft"],
-  default: ["--openbot-file-default", "--openbot-file-default-soft"],
-};
 
 function CodeFileReference({
   text,
@@ -1459,13 +1444,21 @@ const MarkdownBlock = memo(function MarkdownBlock({
 
 const NO_AGENTS: readonly MobileAgent[] = [];
 
-function parseChatBody(body: string, finished: boolean, looseTables: boolean): Token[] {
-  return finished ? parseFinishedChatMarkdown(body, looseTables) : parseStreamingChatMarkdown(body, looseTables);
+function parseChatBody(body: string, finished: boolean, looseTables: boolean, agentReply: boolean): Token[] {
+  const parse = finished ? parseFinishedChatMarkdown : parseStreamingChatMarkdown;
+  return parse(body, looseTables, agentReply);
 }
 
-export function chatMarkdownHasTable(body: string, finished: boolean, looseTables = false): boolean {
+export function chatMarkdownHasTable(
+  body: string,
+  finished: boolean,
+  looseTables = false,
+  agentReply = false,
+): boolean {
   if (!body.includes("|") && !body.includes("```") && !body.includes("~~~")) return false;
-  return parseChatBody(body, finished, looseTables).some((token) => token.type === "table" || isClosedChart(token));
+  return parseChatBody(body, finished, looseTables, agentReply).some(
+    (token) => token.type === "table" || isClosedChart(token),
+  );
 }
 
 interface BlockGroup {
@@ -1524,6 +1517,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   align = "start",
   literalWordStars = false,
   looseTables = false,
+  agentReply = false,
 }: {
   body: string;
   blocks?: Token[];
@@ -1538,6 +1532,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   align?: "start" | "end";
   literalWordStars?: boolean;
   looseTables?: boolean;
+  agentReply?: boolean;
   fontWeight?: TextStyle["fontWeight"];
   inline?: boolean;
   compact?: boolean;
@@ -1550,7 +1545,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
   linkFavicons?: boolean;
   remoteContent?: boolean;
 }) {
-  const textReveal = useMotionPreference("textReveal");
+  const textReveal = useLoopingMotionPreference("textReveal");
   const fontScale = useFontScale();
   const { t } = useText();
   const tokens = useMemo(
@@ -1558,8 +1553,8 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       blocks ??
       (inlineOnly
         ? parseInlineChatMarkdown(body)
-        : splitChatPages(parseChatBody(body, finished, looseTables), pageIds)),
-    [blocks, body, finished, inlineOnly, looseTables, pageIds],
+        : splitChatPages(parseChatBody(body, finished, looseTables, agentReply), pageIds)),
+    [blocks, body, finished, inlineOnly, looseTables, agentReply, pageIds],
   );
   const reveal = useMemo(
     () => (finished ? finishedReplyReveal(tokens) : createReplyReveal(tokens)),

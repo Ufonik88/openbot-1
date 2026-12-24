@@ -2,6 +2,7 @@ import type { AgentProviderId, AgentProviderRef } from "@openbot/contracts/agent
 import type { FeedbackOutcome } from "@openbot/contracts/feedback";
 import type { GoogleApp, GoogleAppsStop } from "@openbot/contracts/google-apps-usage";
 import type {
+  AccountUsage,
   AgentAccess,
   AgentExchangeSummary,
   AgentInstructionsChange,
@@ -63,6 +64,7 @@ export type AgentStep =
 export interface AgentStepsFacts {
   durationMs: number;
   failed: number;
+  closesTurn: boolean;
 }
 
 export type TraceSpanKind = "model" | "tool" | "waiting" | "handoff";
@@ -206,6 +208,7 @@ export type ChatActionMarkerModel =
     }
   | { kind: "marketplace-suggestion"; appId: string; timestamp: string }
   | { kind: "setting-link"; settingId: SettingLinkId; timestamp: string }
+  | { kind: "usage-reading"; usage: AccountUsage; timestamp: string }
   | { kind: "google-apps-stop"; stop: GoogleAppsStop; app: GoogleApp; timestamp: string }
   | { kind: "dashboard-page"; action: DashboardPageEventAction; pageId: string; title: string; timestamp: string }
   | { kind: "custom-widget"; action: "created" | "updated"; name: string; timestamp: string }
@@ -275,6 +278,7 @@ export interface AgentMessage {
   senderMember?: ConversationMessageSender | undefined;
   replyToMessageId?: string | null | undefined;
   steered?: true | undefined;
+  channelHandoff?: true | undefined;
   attachments?: AttachmentSummary[] | undefined;
   voiceRecording?: AttachmentSummary | undefined;
   imageGeneration?: ImageGenerationInfo | undefined;

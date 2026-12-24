@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { DISCORD_ORCHESTRATOR_AVATAR } from "@openbot/contracts/discord-app";
 import { ATTACHMENT_LIMITS, INPUT_LIMITS } from "@openbot/contracts/input-limits";
@@ -102,6 +102,7 @@ import {
   type SkippedUpload,
   type StatusReaction,
   TelegramCallError,
+  type TelegramKnownRefusal,
   WhatsAppAnswerPartlySent,
   WhatsAppFailureSend,
   WhatsAppNoDeviceList,
@@ -341,8 +342,8 @@ export class MessagingService {
       stopped: (connectionId) => this.#stopReason(connectionId),
       places: (connectionId) => this.#outboundPlaces(connectionId),
       history: (connectionId, placeId, limit, filter) => this.#outboundHistory(connectionId, placeId, limit, filter),
-      post: (connectionId, target, markdown, files, embeds) =>
-        this.#outboundPost(connectionId, target, markdown, files, embeds),
+      post: (connectionId, target, markdown, files, embeds, largeFiles) =>
+        this.#outboundPost(connectionId, target, markdown, files, embeds, largeFiles),
       discord: (connectionId, send) => this.#outboundDiscord(connectionId, send),
       telegram: (connectionId, send) => this.#outboundTelegram(connectionId, send),
       slack: (connectionId, send) => this.#outboundSlack(connectionId, send),
@@ -1385,6 +1386,7 @@ export class MessagingService {
           );
           end.unref?.();
         },
+        chatMoved: (migratedTo) => this.#dispatch(this.#stopMovedTelegramChat(live, migratedTo)),
       }),
       transport: null,
       identity: null,
@@ -1521,6 +1523,18 @@ export class MessagingService {
       yield* this.#credentials
         .set(connectionId, { ...values, migratedTo })
         .pipe(Effect.catch((failure) => Effect.sync(() => this.#warn(failure.cause))));
+  });
+
+  readonly #stopMovedTelegramChat = Effect.fn("MessagingService.stopMovedTelegramChat")(function* (
+    this: MessagingService,
+    live: LiveConnection,
+    migratedTo: string | null,
+  ) {
+    const { connectionId } = live.record;
+    if (live.reported === "removed" || this.#live.get(connectionId) !== live) return;
+    live.reported = "removed";
+    if (migratedTo) yield* this.#rememberTelegramMove(connectionId, migratedTo);
+    yield* this.#setState(live, "removed");
   });
 
   #stopReason(connectionId: string): MessagingStopReason | null {
@@ -1993,7 +2007,7 @@ export class MessagingService {
     if (!live?.identity) return { error: MESSAGING_NOT_RUNNING };
     const note = PLACES_NOTES[live.record.platform];
     return yield* live.adapter.places().pipe(
-      Effect.map((list) => (note ? { ...list, note } : list)),
+      Effect.map((list) => (note ? { ...list, note: list.note ? `${list.note} ${note}` : note } : list)),
       Effect.catch((failure) => Effect.succeed({ error: refusal(failure) })),
     );
   });
@@ -2014,14 +2028,15 @@ export class MessagingService {
         : (yield* live.adapter.places()).places.find((candidate) => candidate.id === placeId);
       if (!place)
         return {
-          error:
-            "This connection has no place with that id. Call openbot.messaging_list_places with the connection for the ids.",
+          error: `This connection has no place with that id. Call openbot.messaging_list_places with the connection for the ids.${platform === "discord" ? ` ${discordHiddenPlace(DISCORD_UNLISTED_READ_PERMISSIONS)}` : ""}`,
         };
       const recent = yield* filteredRecent(live.adapter, placeId, null, limit, filter);
       return { history: { platform, place: place.name, ...recent } };
     }).pipe(
       Effect.catch((failure) =>
-        Effect.succeed({ error: `${refusal(failure)} When the platform limits reads, try again in a minute.` }),
+        Effect.succeed({
+          error: `${refusal(failure, DISCORD_READ_PERMISSIONS)} When the platform limits reads, try again in a minute.`,
+        }),
       ),
     );
   });
@@ -2033,6 +2048,7 @@ export class MessagingService {
     markdown: string,
     files: MessagingAnswerFile[] = [],
     embeds: DiscordEmbed[] = [],
+    largeFiles: "refuse" | "skip" = "refuse",
   ) {
     const live = this.#live.get(connectionId);
     if (!live?.identity) return { error: MESSAGING_NOT_RUNNING, failure: "not-running" as const };
@@ -2046,6 +2062,12 @@ export class MessagingService {
     if (live.record.platform === "telegram" && target.platformChannelId !== live.identity.workspaceId)
       return {
         error: "A Telegram connection posts only in its own chat. Use the connection of that chat.",
+        failure: "refused" as const,
+      };
+    const oversize = largeFiles === "refuse" ? yield* filesOverLimit(live.adapter, files) : [];
+    if (oversize.length)
+      return {
+        error: `Nothing was posted. ${oversize.map(({ name, skip }) => `${name}: ${uploadSkipText(skip)}`).join(" ")} Make the file smaller or split it, or post a link to it.`,
         failure: "refused" as const,
       };
     const guildId = live.record.platform === "discord" ? live.identity.workspaceId : null;
@@ -2157,7 +2179,9 @@ export class MessagingService {
           return Effect.succeed(
             failure.cause instanceof WhatsAppNoDeviceList
               ? { error: refusal(failure), failure: "not-running" as const }
-              : { error, failure: "unknown" as const },
+              : telegramKnownRefusal(failure)
+                ? { error: refusal(failure), failure: "refused" as const }
+                : { error, failure: "unknown" as const },
           );
         return uploadFiles.pipe(
           Effect.map((upload) => ({
@@ -2999,9 +3023,13 @@ function redactEmbed(embed: DiscordEmbed): DiscordEmbed {
 const WHATSAPP_ALLOWED_PLACES =
   "This list has only the WhatsApp chats that the user allowed, not all chats of this number. For a chat that is not in it, tell the user to open Marketplace, then Apps, then WhatsApp, and to use Add contact or Add group for this number. A place with readOnly is read only: read its history, but OpenBot cannot post in it.";
 
+const DISCORD_PLACES_NOTE =
+  "This list has only the Discord channels and threads where OpenBot can post, and Discord gives it new at each call. A private channel shows only when the OpenBot app, or a role that it has, can view the channel and send messages in it. When the user gives that access, the channel shows in the next list. OpenBot does not need to connect again.";
+
 const PLACES_NOTES: Partial<Record<MessagingPlatform, string>> = {
   whatsapp: WHATSAPP_ALLOWED_PLACES,
   telegram: TELEGRAM_LINKED_CHATS,
+  discord: DISCORD_PLACES_NOTE,
 };
 
 const WHATSAPP_NOT_CONNECTED =
@@ -3015,6 +3043,21 @@ interface PostFileUpload {
   skipped: string[];
   reasons: SkippedReasons;
 }
+
+const filesOverLimit = Effect.fnUntraced(function* (adapter: MessagingAdapter, files: MessagingAnswerFile[]) {
+  const oversize: SkippedUpload[] = [];
+  for (const file of files) {
+    const limit = adapter.fileBytesLimit?.(file) ?? ATTACHMENT_LIMITS.fileBytes;
+    const size = yield* Effect.promise(() =>
+      stat(file.path).then(
+        (info) => info.size,
+        () => 0,
+      ),
+    );
+    if (size > limit) oversize.push({ name: file.name, skip: { reason: "too_large", limitBytes: limit } });
+  }
+  return oversize;
+});
 
 function unconfirmedPostFilesNote(files: MessagingAnswerFile[], skipped: string[]): string {
   if (!files.length) return "";
@@ -3055,6 +3098,10 @@ const WHATSAPP_LOCAL_REFUSALS = new Map([
 const DISCORD_NOT_LINKED =
   "This Discord server is not linked to this OpenBot server now. Another OpenBot server of the user may answer there. Tell the user to open Marketplace, then Apps, then Discord, and to select Reconnect for this Discord server if this server must answer there.";
 
+const DISCORD_RELAY_REFUSED =
+  "OpenBot on this computer lost its Discord session with the OpenBot service, or is not connected to that service now. Discord calls go through that service, so Discord did not refuse this call, and the connection and place ids are not the cause. When the call was a post or a change, it can be done already: check the place before you do it again. OpenBot connects again by itself. When a Discord call fails again in a few minutes, tell the user that OpenBot on this computer cannot connect to its service, and that the computer must be online and signed in to OpenBot.";
+const DISCORD_RELAY_REFUSAL_CODES = new Set(["unauthorized", "unavailable"]);
+
 const POST_CHANGE_DISCORD_ONLY =
   "Only a Discord forum post or thread can be renamed, locked, closed, pinned or deleted. Use the connection of a Discord server.";
 
@@ -3085,6 +3132,7 @@ const POST_CHANGE_REFUSALS = new Map([
 const PASSING_DISCORD_CODES = new Set([
   "rate_limited",
   "discord_failed",
+  "unauthorized",
   "unavailable",
   "unreachable",
   "invalid_answer",
@@ -3112,6 +3160,15 @@ const TELEGRAM_RELAY_REFUSALS = new Map([
   ["telegram_504 timeout", TELEGRAM_RELAY_TIMEOUT],
 ]);
 
+const TELEGRAM_KNOWN_REFUSALS: Record<TelegramKnownRefusal, string> = {
+  chat_moved:
+    "Telegram refused this call: the group became a supergroup and got a new id, so this connection does not reach it. Call openbot.messaging_list_places without connection. When the list has another connection for this group, post there. When it has none, tell the user to open Marketplace > Apps > Telegram, and to link the group again with Link a chat.",
+  no_topic:
+    "Telegram refused this call: this chat has no forum topic with the id in replyTo. The connection and place ids are not the cause. Use the id of a topic that exists, or leave replyTo out to post outside a topic.",
+  not_linked:
+    "This Telegram chat is not linked to this OpenBot server now. Another OpenBot server of the user may answer there. The connection and place ids are not the cause. Tell the user to open Marketplace, then Apps, then Telegram, and to select Reconnect for this chat if this server must post there.",
+};
+
 function uploadSkipText(skip: MessagingUploadSkip): string {
   switch (skip.reason) {
     case "empty":
@@ -3126,6 +3183,10 @@ function uploadSkipText(skip: MessagingUploadSkip): string {
       return `${TELEGRAM_RELAY_TIMEOUT} The file can be in the place already: do not post it again only because of this.`;
     case "no_device_list":
       return "WhatsApp did not answer when OpenBot asked where to deliver this file, so the file was not sent. You can post the file again in a few minutes.";
+    case "chat_moved":
+    case "no_topic":
+    case "not_linked":
+      return TELEGRAM_KNOWN_REFUSALS[skip.reason];
     case "refused":
       return `The platform refused it: ${skip.code}.`;
   }
@@ -3169,7 +3230,28 @@ function telegramNotReady(state: IngressState, failure: IngressFailure | null): 
   return new MessagingOperationFailed({ cause: new Error(text) });
 }
 
-function refusal(failure: MessagingAdapterError): string {
+function telegramKnownRefusal(failure: MessagingAdapterError): TelegramKnownRefusal | null {
+  return failure.cause instanceof TelegramCallError ? failure.cause.knownRefusal : null;
+}
+
+const DISCORD_THREAD_PERMISSION = "For a thread, allow Send Messages in Threads in place of Send Messages";
+const DISCORD_POST_PERMISSIONS = `View Channel and Send Messages. A post with files also needs Attach Files, a post with embeds also needs Embed Links, and a reply also needs Read Message History. ${DISCORD_THREAD_PERMISSION}`;
+const DISCORD_READ_PERMISSIONS = "View Channel and Read Message History";
+const DISCORD_UNLISTED_READ_PERMISSIONS = `View Channel, Send Messages and Read Message History. ${DISCORD_THREAD_PERMISSION}`;
+
+function discordAccessSteps(permissions: string): string {
+  return `Tell the user: in Discord, open the settings of the channel, or of the channel that holds the thread, click Permissions, then Add members or roles, select the OpenBot app or a role that it has, and allow ${permissions}. A grant to a different bot or role does not give OpenBot access. Then call openbot.messaging_list_places again. OpenBot does not need to connect again.`;
+}
+
+function discordHiddenPlace(permissions: string): string {
+  return `When this is a private Discord channel, Discord does not let OpenBot see it. ${discordAccessSteps(permissions)}`;
+}
+
+function discordForbidden(permissions: string): string {
+  return `Discord refused OpenBot in this place. First check the place id with openbot.messaging_list_places: Discord also refuses an id that is not a channel of this server. When the id is correct, OpenBot does not have a permission that it needs in this place. ${discordAccessSteps(permissions)}`;
+}
+
+function refusal(failure: MessagingAdapterError, discordPermissions = DISCORD_POST_PERMISSIONS): string {
   const cause = failure.cause;
   if (cause instanceof WhatsAppRefusedError)
     return `WhatsApp refused the message: ${cause.code}. It was not delivered. Do not post it again: tell the user that WhatsApp did not deliver it.`;
@@ -3177,9 +3259,13 @@ function refusal(failure: MessagingAdapterError): string {
   const local = cause instanceof Error ? WHATSAPP_LOCAL_REFUSALS.get(cause.message) : undefined;
   if (local) return local;
   if (cause instanceof DiscordApiError && cause.code === "unknown_guild") return DISCORD_NOT_LINKED;
+  if (cause instanceof DiscordApiError && cause.code === "forbidden") return discordForbidden(discordPermissions);
+  if (cause instanceof DiscordApiError && DISCORD_RELAY_REFUSAL_CODES.has(cause.code)) return DISCORD_RELAY_REFUSED;
   const relay =
     cause instanceof TelegramCallError ? TELEGRAM_RELAY_REFUSALS.get(`${cause.code} ${cause.message}`) : undefined;
   if (relay) return relay;
+  const known = telegramKnownRefusal(failure);
+  if (known) return TELEGRAM_KNOWN_REFUSALS[known];
   const code =
     cause instanceof SlackApiError || cause instanceof DiscordApiError || cause instanceof TelegramCallError
       ? cause.code
@@ -3277,7 +3363,8 @@ function finalPost(
   )
     return { answer: false, text: "", reaction };
   if (activity.answer) return { answer: true, text: redactPostText(activity.answer), reaction };
-  if (quiet || answerOnly || activity.teammateRequest) return { answer: false, text: "", reaction };
+  const quietFollowUp = activity.followUp && activity.quiet === true;
+  if (quiet || answerOnly || activity.teammateRequest || quietFollowUp) return { answer: false, text: "", reaction };
   const delegatedText = activity.followUp ? null : delegated(false);
   if (delegatedText) return { answer: false, text: delegatedText, status: "delegated", reaction };
   if (sendsFiles && activity.files.length) return { answer: false, text: "", reaction };

@@ -60,6 +60,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "เซิร์ฟเวอร์ดำเนินการนี้ไม่สำเร็จ ลองอีกครั้ง",
   "mobile.agent.menu.deleteTitle": "ลบ {name} ไหม",
   "mobile.agent.menu.deleteBody": "การดำเนินการนี้จะนำเอเจนต์ออกจากเซิร์ฟเวอร์นี้",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "การดำเนินการนี้จะนำเอเจนต์และบทสนทนา OpenBot ของเอเจนต์ออกจากแอป คิว ความจำ งานประจำ และเวิร์กสเปซของเอเจนต์จะถูกลบ ประวัติแชทที่ผู้ให้บริการ CLI ที่เชื่อมต่อเก็บไว้จะถูกลบด้วย Codex จะเก็บแชทไว้ในคลังเท่านั้น และประวัติบางส่วนของผู้ให้บริการอาจยังอยู่",
   "mobile.agent.menu.markRead": "ทำเครื่องหมายว่าอ่านแล้ว",
   "mobile.agent.menu.markUnread": "ทำเครื่องหมายว่ายังไม่อ่าน",
   "mobile.agent.menu.mute": "ปิดเสียง",
@@ -186,6 +188,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "บันทึกการเปลี่ยนแปลงไม่สำเร็จ ลองอีกครั้ง",
   "mobile.agent.record.testFailed": "เริ่มการทดสอบไม่สำเร็จ",
   "mobile.agent.record.memory": "ความจำ",
+  "mobile.agent.record.memoryTooLong":
+    "ย่อความจำให้เหลือไม่เกิน {limit} ตัวอักษร หรือแบ่งเป็นหลายความจำ ความจำที่ยาวกว่านี้จะไม่ถูกบันทึก",
   "mobile.agent.record.deleteMemoryTitle": "ลบความจำไหม",
   "mobile.agent.record.deleteMemoryBody": "ความจำนี้จะถูกนำออก",
   "mobile.agent.record.deleteMemory": "ลบความจำ",
@@ -356,6 +360,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "สูงสุด",
   "mobile.agent.runtime.effort.ultra": "อัลตรา",
   "mobile.agent.runtime.effort.persistent": "ต่อเนื่อง",
+  "mobile.agent.runtime.effortFixed": "{effort} กำหนดโดย {provider}",
   "mobile.agent.runtime.loadingModels": "กำลังโหลดโมเดล…",
   "mobile.agent.runtime.noModels": "ไม่มีโมเดลสำหรับผู้ให้บริการนี้",
   "mobile.agent.runtime.searchModels": "ค้นหาโมเดล",

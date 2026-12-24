@@ -3,14 +3,21 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
+import { isCauseCode } from "@openbot/telemetry";
 import { Effect } from "effect";
+import { shownFailureDetail } from "../src/backend/acp-flavor";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
+import { CONTINUED_REQUEST_NOTE, withoutTurnContext } from "../src/backend/agent/developer-instructions";
 import { ProviderRuntime } from "../src/backend/agent/provider-runtime";
+import { refusedSessionFailure } from "../src/backend/agent/thread-items";
+import { FAILOVER_CAUSES } from "../src/backend/agent/turn-lifecycle";
+import { USAGE_LIMIT_METHOD } from "../src/backend/agent/usage-limit-gate";
 import { type AgentClient, ProviderModelNotOfferedError } from "../src/backend/agent-client";
 import { AgentStore } from "../src/backend/agent-store";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
+import { type AppServerNotification, isRecord } from "../src/backend/protocol";
 import {
   BUILT_IN_PROVIDER_DRIVERS,
   NO_PROVIDER_CREDENTIALS,
@@ -37,18 +44,37 @@ interface ModelReport {
   durationMs: number;
 }
 
+interface EffortGoneReport {
+  status: string | null;
+  error: string | null;
+  reply: string;
+  prompts: string[];
+  sets: string[];
+}
+
+interface InvalidRequestReport {
+  status: number;
+  reason: string;
+  newSession: boolean;
+  error: string | null;
+  causes: unknown[];
+}
+
 interface Report {
   passed: boolean;
   turn?: { error: string };
   oversizedEvent?: { error: string };
+  usageLimits?: Record<string, string[]>;
   storageFailure?: { error: string; diagnostics: string[] };
   providerLock?: { error: string | null };
+  requestNotFound?: InvalidRequestReport[];
   slowPlugins?: StartReport;
   stuckPlugins?: StartReport;
   blockedLocalService?: StartReport;
   loadingModel?: ModelReport;
   goneModel?: ModelReport;
   stuckModel?: ModelReport;
+  effortGone?: Record<string, EffortGoneReport>;
 }
 
 const root = await mkdtemp(join(tmpdir(), "openbot-opencode-service-failure-e2e-"));
@@ -94,6 +120,63 @@ async function turnWithModelRefusals(name: string, refusals: number, refusalMs: 
     notOffered: failure !== null,
     durationMs,
   };
+}
+
+async function turnWithGoneEffort(name: string, env: Record<string, string>): Promise<EffortGoneReport> {
+  const folder = join(root, name);
+  const log = join(folder, "fake.jsonl");
+  const executable = join(folder, "bin", "opencode");
+  await installFakeAgent(executable, "opencode-effort-gone", { FAKE_LOG: log, ...env });
+  const client = requireProviderDriver("opencode").createClient(
+    { executable, version: "2.4.5", source: "managed" },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(client);
+  client.start();
+  const thread = await startThread(client, { cwd: folder });
+  const model = "ollama/qwen38-64k:latest";
+  const { status, error, reply } = await runTurn(client, thread, { model, effort: "medium", text: "List the files." });
+  const events = await readJsonl<{ event: string; text?: string; configId?: string; value?: string }>(log);
+  const firstPrompt = events.findIndex(({ event }) => event === "prompt");
+  return {
+    status,
+    error,
+    reply,
+    prompts: events.flatMap(({ event, text }) => (event === "prompt" && text !== undefined ? [text] : [])),
+    sets: events
+      .slice(firstPrompt)
+      .flatMap(({ event, configId, value }) => (event === "set" ? [`${configId}=${value}`] : [])),
+  };
+}
+
+async function runInvalidRequestTurn(status: number, reason: string): Promise<InvalidRequestReport> {
+  const folder = await mkdtemp(join(root, "opencode-invalid-request-"));
+  const executable = join(folder, "bin", "opencode");
+  await installFakeAgent(executable, "opencode-service-failure", {
+    FAKE_OPENCODE_ERROR_NAME: "provider.invalid-request",
+    FAKE_OPENCODE_ERROR_MESSAGE: `Internal error: ${reason}`,
+    FAKE_OPENCODE_ERROR_STATUS: String(status),
+  });
+  const client = requireProviderDriver("opencode").createClient(
+    { executable, version: "2.1.3", source: "managed" },
+    10_000,
+    NO_PROVIDER_CREDENTIALS,
+  );
+  clients.push(client);
+  const causes: unknown[] = [];
+  let refusedRequest = false;
+  client.on("notification", (notification: AppServerNotification) => {
+    if (notification.method !== "error" || !isRecord(notification.params)) return;
+    causes.push(notification.params.causeCode);
+    refusedRequest = notification.params.refusedRequest === true;
+  });
+  client.start();
+  const workspace = join(folder, "workspace");
+  await mkdir(workspace);
+  const { error } = await runTurn(client, await startThread(client, { cwd: workspace }));
+  const newSession = refusedRequest || refusedSessionFailure("opencode", error ?? "") !== null;
+  return { status, reason, error, causes, newSession };
 }
 
 async function startWithActivationFailures(
@@ -202,6 +285,38 @@ try {
   );
   report.oversizedEvent = { error: oversizedError };
 
+  const usageLimitSignals = async (errorName: string): Promise<[string, string[]]> => {
+    const limitExecutable = join(root, errorName, "bin", "opencode");
+    await installFakeAgent(limitExecutable, "opencode-service-failure", {
+      FAKE_OPENCODE_ERROR_NAME: errorName,
+      FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: This model is paused.",
+    });
+    const limitClient = requireProviderDriver("opencode").createClient(
+      { ...cli, executable: limitExecutable },
+      10_000,
+      NO_PROVIDER_CREDENTIALS,
+    );
+    clients.push(limitClient);
+    const signals: string[] = [];
+    limitClient.on("notification", ({ method }) => {
+      if (method === USAGE_LIMIT_METHOD || method === "error") signals.push(method);
+    });
+    limitClient.start();
+    await runTurn(limitClient, await startThread(limitClient, { cwd: workspace }));
+    return [errorName, signals];
+  };
+  const heldLimits = ["provider.go-limit", "provider.budget-limit"];
+  const refusedLimits = ["provider.free-limit", "provider.model-budget-limit", "provider.quota"];
+  report.usageLimits = Object.fromEntries(await Promise.all([...heldLimits, ...refusedLimits].map(usageLimitSignals)));
+  assert.deepEqual(
+    report.usageLimits,
+    Object.fromEntries([
+      ...heldLimits.map((errorName) => [errorName, [USAGE_LIMIT_METHOD, "error"]]),
+      ...refusedLimits.map((errorName) => [errorName, ["error"]]),
+    ]),
+    "Only an OpenCode Go or workspace limit asks to hold the message, whatever its text.",
+  );
+
   const storageExecutable = join(root, "opencode-storage-failure", "bin", "opencode");
   await installFakeAgent(storageExecutable, "opencode-service-failure", {
     FAKE_OPENCODE_ERROR_NAME: "unknown",
@@ -251,6 +366,44 @@ try {
     "A model provider's own lock error is not shown as an OpenCode storage failure.",
   );
   report.providerLock = { error: providerLockError };
+
+  const missing = await Promise.all(
+    [
+      "Provider request failed with HTTP 404: 404 page not found",
+      "Provider request failed with HTTP 404 (POST https://models.example/v1/chat/completions)",
+      "Provider request failed with HTTP 404: <h1>Not Found</h1>",
+      "Provider request failed with HTTP 404: {'msg':'no such page'}",
+      "Provider request failed with HTTP 404",
+      "Not Found",
+      "Resource not found",
+      "Invalid URL (POST /v1/chat/completions)",
+      'model "llama9" not found, try pulling it first',
+      "The model 'gpt-9.1' does not exist or you do not have access to it.",
+    ].map((reason) => runInvalidRequestTurn(404, reason)),
+  );
+  for (const { reason, error, causes, newSession } of missing) {
+    assert.equal(
+      error,
+      sourceText("error.provider.opencodeRequestNotFound", { detail: shownFailureDetail(reason, 100) }),
+      `An HTTP 404 with "${reason}" shows plain text.`,
+    );
+    assert.equal(newSession, false, `An HTTP 404 with "${reason}" is not sent again to the same address.`);
+    assert.ok(
+      causes.length === 1 && causes.every((cause) => isCauseCode(cause) && FAILOVER_CAUSES.has(cause)),
+      `An HTTP 404 with "${reason}" starts a backup model.`,
+    );
+  }
+  const refused = await Promise.all([
+    runInvalidRequestTurn(404, "Item with id 'rs_1' not found. Items are not persisted when store is set to false."),
+    runInvalidRequestTurn(404, "Provider request failed with HTTP 404: {'msg':'Item with id rs_1 not found.'}"),
+    runInvalidRequestTurn(404, "No endpoints found that support input audio"),
+    runInvalidRequestTurn(404, "Encrypted payloads can only be replayed to the endpoint that created them."),
+    runInvalidRequestTurn(400, "Encrypted reasoning for this model is not supported"),
+    runInvalidRequestTurn(400, "The model gpt-9 does not exist"),
+  ]);
+  for (const { status, reason, newSession } of refused)
+    assert.equal(newSession, true, `An HTTP ${status} with "${reason}" still starts a new session.`);
+  report.requestNotFound = [...missing, ...refused];
 
   report.slowPlugins = await startWithActivationFailures(
     "slow-plugins",
@@ -309,6 +462,37 @@ try {
   assert.ok(report.stuckModel.refusals > 1);
   assert.ok(report.stuckModel.durationMs <= WAIT_MS + LOADING_REFUSAL_MS, "The wait for the model has a limit.");
   assert.equal(report.stuckModel.prompts, 0);
+
+  const [beforeAnswer, afterTool, goneTwice, notReset, otherRoute] = await Promise.all([
+    turnWithGoneEffort("effort-gone-before-answer", {}),
+    turnWithGoneEffort("effort-gone-after-tool", { FAKE_OPENCODE_WORK_BEFORE_FAILURE: "1" }),
+    turnWithGoneEffort("effort-gone-twice", { FAKE_OPENCODE_FAILING_PROMPTS: "2" }),
+    turnWithGoneEffort("effort-gone-not-reset", { FAKE_OPENCODE_REFUSES_MODEL_RESET: "1" }),
+    turnWithGoneEffort("effort-other-route", {
+      FAKE_OPENCODE_ERROR_MESSAGE: "Internal error: No route for ollama/qwen38-64k:latest",
+    }),
+  ]);
+  report.effortGone = { beforeAnswer, afterTool, goneTwice, notReset, otherRoute };
+  for (const continued of [beforeAnswer, afterTool]) {
+    assert.equal(continued.status, "completed", "A turn continues after OpenCode drops the effort of its model.");
+    assert.equal(continued.error, null);
+    assert.deepEqual(continued.sets, ["model=ollama/qwen38-64k:latest"], "Only the model is set again.");
+    assert.equal(continued.prompts.length, 2);
+    assert.equal(continued.prompts[1], CONTINUED_REQUEST_NOTE, "The second prompt does not repeat the message.");
+    assert.equal(withoutTurnContext(CONTINUED_REQUEST_NOTE).trim(), "", "The note never shows as a user message.");
+  }
+  assert.equal(beforeAnswer.reply, "Finished.");
+  assert.ok(afterTool.reply.startsWith("I list the files."), "The text from before the error stays.");
+  assert.ok(afterTool.reply.endsWith("Finished."));
+  const unavailable = "Variant unavailable for ollama/qwen38-64k:latest: medium";
+  for (const failed of [goneTwice, notReset]) {
+    assert.equal(failed.status, "failed");
+    assert.ok(failed.error?.includes(unavailable), "A turn that cannot continue shows OpenCode's error.");
+  }
+  assert.equal(goneTwice.prompts.length, 2, "A turn continues one time only.");
+  assert.equal(notReset.prompts.length, 1, "No prompt follows when the model cannot be set again.");
+  assert.equal(otherRoute.status, "failed");
+  assert.equal(otherRoute.prompts.length, 1, "Another missing route is not sent again.");
   report.passed = true;
 } finally {
   await stopClients(clients);

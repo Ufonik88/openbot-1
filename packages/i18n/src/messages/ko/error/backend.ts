@@ -64,6 +64,10 @@ export const messages = {
   "error.backend.browserSignInSitePrompt":
     "이 사이트는 자체 사용자 이름과 비밀번호를 요청합니다. OpenBot은 이 컴퓨터에서 이런 종류의 로그인을 보낼 수 없습니다.",
   "error.backend.browserStopUnsupported": "이 원격 호스트는 페이지 로딩을 중지할 수 없어요.",
+  "error.backend.browserSiteDataUnsupported": "이 원격 호스트는 사이트 데이터를 지울 수 없어요.",
+  "error.backend.browserSiteDataUnavailable": "이 탭은 웹사이트를 표시하지 않아서 지울 사이트 데이터가 없어요.",
+  "error.backend.browserSiteDataMoved":
+    "이 탭은 이제 다른 사이트를 표시해서 아무것도 지우지 않았어요. 탭 메뉴를 다시 여세요.",
   "error.backend.browserLocationFailed": "페이지의 위치를 설정할 수 없습니다.",
   "error.backend.browserPermissionsUnsupported": "이 원격 호스트는 위치 요청에 응답할 수 없습니다.",
   "error.backend.browserLocationRequired": "요청을 허용하려면 기기 위치를 보내세요.",
@@ -84,6 +88,10 @@ export const messages = {
     "공급자가 이 채팅을 압축하지 못해 다시 시도하고 있습니다. 압축이 끝날 때까지 이 채팅의 새 메시지는 대기합니다. 곧 끝나지 않으면 OpenBot이 압축을 중지하고 메시지를 보냅니다.",
   "error.backend.contextCompactionFailed":
     "이 채팅을 압축하지 못했습니다. 채팅은 변경되지 않았습니다. 대기 중인 메시지가 이제 에이전트로 전송됩니다.",
+  "error.backend.contextCompactionRefused":
+    '{provider}에서 이 채팅의 압축을 거부했습니다. 채팅은 변경되지 않았습니다. 대기 중인 메시지가 이제 에이전트로 전송됩니다. 다시 시도하려면 "지금 압축"을 선택하거나 새 채팅을 시작하세요.',
+  "error.backend.contextCompactionRefusedStopped":
+    '{provider}에서 이 채팅의 압축을 거부했습니다. 이 채팅의 압축이 두 번 연속 실패하여 OpenBot이 자동 압축을 중지합니다. 다시 시도하려면 "지금 압축"을 선택하거나 새 채팅을 시작하세요.',
   "error.backend.contextCompactionTimedOut":
     "이 채팅의 압축 시간이 너무 오래 걸려 OpenBot이 중지했습니다. 채팅은 변경되지 않았습니다. 대기 중인 메시지가 이제 에이전트로 전송됩니다.",
   "error.backend.providerModelAtCapacity":
@@ -120,6 +128,12 @@ export const messages = {
     "이 채널의 어떤 멤버도 요청 시 압축할 수 없습니다. 지원하는 멤버는 컨텍스트가 거의 가득 차면 자동으로 압축합니다.",
   "error.backend.channelCompactProviderUnavailable":
     "채널 멤버의 제공자가 지금 작동하지 않아요. 제공자를 새로 고친 다음 채널을 다시 압축해 주세요.",
+  "error.backend.channelCompactSessionUnavailable":
+    "멤버가 압축하려고 채널 대화를 열지 못했어요. 채널에 메시지를 보낸 다음 다시 압축해 주세요.",
+  "error.backend.channelCompactStartFailed":
+    "채널 멤버의 제공자가 압축을 시작하지 않았어요. 나중에 채널을 다시 압축하거나 새 대화를 시작해 주세요.",
+  "error.backend.channelMemberCompactNotStarted":
+    "이 에이전트는 채널 대화를 압축하지 못했어요. 채널의 다른 멤버는 압축했어요. 나중에 채널을 다시 압축해 주세요.",
   "error.backend.channelArchived": "메시지를 보내거나 작업을 변경하려면 먼저 이 채널을 복원하세요.",
   "error.backend.channelArchiveRunning": "이 채널에서 실행 중인 작업을 중지한 다음 삭제하세요.",
   "error.backend.channelReferenceUnavailable": "참조한 채널 메시지를 사용할 수 없어요.",
@@ -186,6 +200,7 @@ export const messages = {
     "‘{name}’의 최근 세 번의 예약 실행에서 제공업체 요청이 실패했습니다. 일정은 계속 활성 상태입니다. 실행 기록과 에이전트의 모델을 확인하세요.",
   "error.backend.routineRunFailedNoReason":
     "실행이 오류로 멈췄지만 이유가 전달되지 않았습니다. 실행을 열어 에이전트가 한 일을 확인하세요.",
+  "error.backend.routineRunNotStarted": "OpenBot이 에이전트 폴더를 열 수 없어 이 실행이 시작되지 않았습니다.",
   "error.backend.turnNotStarted": "제공자가 이 턴을 시작하지 않았어요.",
   "error.backend.turnStartUnconfirmed":
     "{provider}이(가) 이 메시지를 시작했는지 제때 확인하지 않았어요. 작업이 두 번 실행되지 않도록 OpenBot은 메시지를 다시 보내지 않아요. OpenBot은 에이전트가 시작할 때까지 최대 5분 기다려요.",
@@ -243,6 +258,10 @@ export const messages = {
   "error.backend.videoGenerationFailed": "동영상을 생성하지 못했어요.",
   "error.backend.videoGenerationNoVideo": "동영상 생성 결과로 동영상이 오지 않았어요.",
   "error.backend.videoGenerationInterrupted": "동영상 생성이 중단됐어요.",
+  "error.backend.imageGenerationNoReason":
+    "제공자가 이미지를 만들지 않았고 이유도 알려 주지 않았어요. 다시 시도해 주세요.",
+  "error.backend.imageGenerationNoImage": "이미지 생성 결과로 이미지가 오지 않았어요.",
+  "error.backend.imageGenerationInterrupted": "이미지 생성이 중단됐어요.",
   "error.backend.grokVideoNoQuota": "이 Grok 계정으로는 동영상을 만들 수 없어요. 대신 크레딧으로 동영상을 생성하세요.",
   "error.backend.attachmentNotRegularFile": "일반 파일만 첨부할 수 있어요: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot이 {name}을(를) 복사할 수 없었어요.",
@@ -310,6 +329,8 @@ export const messages = {
   "error.backend.messagePinLimit":
     "이 채팅에는 고정된 메시지가 50개 있습니다. 다른 메시지를 고정하려면 먼저 하나를 해제하세요.",
   "error.backend.routineFlowHandoffFailed": "루틴이 이 에이전트에게 작업을 넘기지 못했어요.",
+  "error.backend.routineFlowNoReport": "앞의 에이전트가 보고 없이 끝나서 이 에이전트는 시작하지 않았어요.",
+  "error.backend.routineFlowEarlierAgentEnded": "앞의 에이전트가 작업을 끝내지 못해서 이 에이전트는 시작하지 않았어요.",
   "error.backend.mcpServerLimit": "OpenBot은 MCP 서버를 최대 {limit}개까지 유지해요.",
   "error.backend.mcpServerNameTaken": "{name}(이)라는 MCP 서버가 이미 있어요.",
   "error.backend.mcpServerInvalid": "OpenBot이 이 MCP 서버 설정을 저장할 수 없어요.",
@@ -335,7 +356,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service}이(가) 멈췄어요: 이 서버가 Google 앱의 월간 크레딧 한도를 다 썼어요. 소유자나 관리자가 서버 설정 > Google 앱에서 한도를 바꿀 수 있어요.",
   "error.backend.googleAppsNoCredits":
-    "{service}이(가) 멈췄어요: 이 서버가 이번 달 Google 앱 무료 호출을 다 썼고, 더 호출할 크레딧이 부족해요. 새 무료 호출은 다음 달에 시작돼요. 소유자나 관리자가 서버 설정 > Google 앱에서 크레딧을 구매할 수 있어요.",
+    "{service}이(가) 멈췄어요: 이 서버에 Google 앱을 더 호출할 크레딧이 부족해요. 소유자나 관리자가 서버 설정 > Google 앱에서 크레딧을 구매할 수 있어요.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service}이(가) 멈췄어요: 이 서버가 이번 달 Google 앱 무료 호출을 다 썼고, 더 호출할 크레딧이 부족해요. 새 무료 호출은 다음 달에 시작돼요. 컴퓨터에서 소유자나 관리자가 서버 설정 > Google 앱에서 크레딧을 구매할 수 있어요.",
   "error.backend.googleAppsCreditsUnavailable":
     "지금은 OpenBot이 {service} 호출에 쓸 크레딧을 받을 수 없어요. 나중에 다시 시도해 주세요.",
   "error.backend.googleAppsMonthlyLimit":
@@ -351,6 +374,8 @@ export const messages = {
     "OpenBot이 Paper를 찾지 못했어요. OpenBot을 실행하는 컴퓨터에 Paper Desktop을 설치하세요. Paper Desktop을 실행하고 파일을 연 다음 다시 연결하세요. 또는 Paper Desktop 없이 작동하는 Paper Cloud 앱을 연결하세요.",
   "error.backend.mcpProviderLimit":
     "이 에이전트는 정해진 수의 MCP 서버만 쓸 수 있어요. 이 서버를 쓰려면 에이전트에 필요 없는 MCP 서버를 꺼 주세요.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "워크스페이스 전용 에이전트는 작업 디렉터리에서 MCP 서버를 시작할 수 없어요. 서버의 작업 디렉터리를 비우거나 에이전트 설정에서 전체 접근 권한을 선택하세요.",
   "error.backend.mcpRegistrationRefused":
     "로그인 서버가 아직 OpenBot을 앱으로 허용하지 않아요. 계정 문제가 아니에요. 로컬 MCP 서버처럼 다른 방법으로 연결하세요.",
   "error.backend.mcpRegistrationUnavailable":
@@ -434,6 +459,8 @@ export const messages = {
     "이 컴퓨터의 {address}에서 응답하는 서버가 없어요. 서버를 시작하거나 서버를 실행하는 앱에서 켠 후 다시 시도해 주세요.",
   "error.backend.mcpServerBlocked":
     "이 컴퓨터가 서버 연결을 차단했어요. 방화벽이나 보안 소프트웨어를 확인한 후 다시 시도해 주세요.",
+  "error.backend.mcpServerCookieCheck":
+    "이 서버는 쿠키를 설정하는 브라우저 확인을 요구해요. OpenBot은 이 쿠키를 유지할 수 없어서 연결할 수 없어요. 서버 소유자에게 이 주소의 확인을 해제해 달라고 요청하거나 다른 주소를 사용하세요.",
   "error.backend.mcpServerIncompatible":
     "이 주소에서 응답은 있지만 Streamable HTTP 기반 MCP 서버가 아니에요. URL을 확인하고 서버를 실행하는 앱을 업데이트하세요.",
   "error.backend.mcpServerKeyNotAccepted": "서버가 API 키를 받아들이지 않았어요. 키를 확인한 다음 다시 시도하세요.",
@@ -598,6 +625,7 @@ export const messages = {
   "error.backend.mcpSignInAppNoServer": "로그인 앱을 추가하기 전에 이 MCP 서버를 URL 서버로 저장하세요.",
   "error.backend.mcpSignInAppUnavailable": "이 컴퓨터에서는 로그인 앱을 보관할 수 없어요.",
   "error.backend.taskMoveRefused": "이 에이전트에게만 보낸 메시지만 작업으로 실행할 수 있어요.",
+  "error.backend.archiveThreadsInUse": "이 스레드는 다시 사용 중이므로 열린 상태로 유지됩니다.",
   "error.backend.taskNotFound": "이 작업을 사용할 수 없어요.",
   "error.backend.taskClosed": "이 작업은 닫혀 있어요. 메시지를 보내려면 다시 여세요.",
   "error.backend.taskStillRunning": "이 작업이 아직 실행 중이에요. 중지될 때까지 기다린 후 닫으세요.",

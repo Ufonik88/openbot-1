@@ -1,4 +1,5 @@
 import {
+  type AccountUsageMoney,
   type AgentProviderId,
   isAgentProvider,
   PROVIDER_USAGE_RESET_OUTCOMES,
@@ -56,6 +57,9 @@ export interface DynamicToolResult {
   contentItems: Array<{ type: "inputText"; text: string } | { type: "inputImage"; imageUrl: string }>;
   success: boolean;
 }
+
+export const TEXT_ONLY_MODEL_IMAGE_NOTE =
+  "No picture is included: the current model reads only text. Work from the text that this tool and other tools return.";
 
 export interface AppServerNotification {
   method: string;
@@ -158,6 +162,7 @@ export interface AccountRateLimitsReadResult {
   rateLimits?: AccountRateLimitResult | null | undefined;
   groups?: AccountRateLimitGroupResult[] | undefined;
   tertiary?: AccountRateLimitWindowResult | undefined;
+  money?: AccountUsageMoney[] | undefined;
   sharedQuotaWith?: AgentProviderId | undefined;
   rateLimitsByLimitId?: Record<string, AccountRateLimitResult | undefined> | null | undefined;
   rateLimitResetCredits?: { availableCount: number } | null | undefined;

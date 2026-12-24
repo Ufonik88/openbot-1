@@ -64,6 +64,7 @@ interface ClientEvents {
   diagnostic: [message: string];
 }
 
+export const CODEX_CLEAN_EXIT = "Codex App Server exited with code 0.";
 const CRASH_RECORD = /\bpanicked at\b|^(?:\S+\s+)?FATAL\s|^(?:[A-Za-z]*Error|error|fatal)(?: ?\[[^\]]+\])?:\s*\S/u;
 const STDERR_END_WAIT_MS = 250;
 const WINDOWS_SANDBOX_FAILURE =
@@ -108,6 +109,7 @@ const CODEX_TOOL_STALL_MS = 60 * 60_000;
 const CODEX_RETRY_STALL_MS = 25 * 60_000;
 const CODEX_PERSISTENT_TURN_STALL_MS = 25 * 60 * 60_000;
 const CODEX_STALL_CHECK_MS = 60_000;
+const APP_TOOLS_REFRESH_WAIT_MS = 30_000;
 const OUTPUT_ITEM_TYPES: ReadonlySet<unknown> = new Set(["agentMessage", "reasoning", "userMessage", "plan"]);
 
 const logger = createOpenBotLogger("codex-app-server");
@@ -160,6 +162,29 @@ const THREAD_WORK_METHODS: ReadonlySet<string> = new Set([
   "turn/steer",
 ]);
 
+const CONFIG_READ_TIMEOUT_MS = 5_000;
+
+interface AutoCompactLimit {
+  tokens: number | null | undefined;
+}
+
+function startedThreadId(method: string, params: unknown, result: unknown): string | null {
+  if (isRecord(params) && params.ephemeral === true) return null;
+  if (method === "thread/start") {
+    const thread = isRecord(result) ? result.thread : undefined;
+    return isRecord(thread) && isString(thread.id) ? thread.id : null;
+  }
+  if (method === "thread/resume" && isRecord(params) && isString(params.threadId)) return params.threadId;
+  return null;
+}
+
+function totalAutoCompactLimit(config: unknown): number | null {
+  const scope = getString(config, "model_auto_compact_token_limit_scope");
+  if (scope !== null && scope !== "total") return null;
+  const limit = isRecord(config) ? config.model_auto_compact_token_limit : undefined;
+  return isNumber(limit) && Number.isFinite(limit) && limit > 0 ? limit : null;
+}
+
 function inputText(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
@@ -183,6 +208,10 @@ function notificationTurnKey(params: unknown): string | null {
   if (!isRecord(params) || !isString(params.threadId)) return null;
   const turnId = isString(params.turnId) ? params.turnId : isRecord(params.turn) ? params.turn.id : null;
   return isString(turnId) ? JSON.stringify([params.threadId, turnId]) : null;
+}
+
+function isCodexThreadNotLoaded(error: unknown): boolean {
+  return error instanceof AppServerError && error.code === -32600 && error.message.startsWith("thread not found:");
 }
 
 export class AppServerError extends Error {
@@ -241,12 +270,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   #threadWork = 0;
   readonly #sandboxWarnings = new Map<string, string>();
   readonly #sandboxFolders = new Map<string, SandboxFolders>();
+  readonly #autoCompactLimits = new Map<string, AutoCompactLimit>();
   #linuxSandboxFailure: Fiber.Fiber<string | null | undefined> | null = null;
   #process: StreamedProcess | null = null;
   #ending: Fiber.Fiber<void> | null = null;
   #nextId = 1;
   #stopping = false;
   #probing = false;
+  #chatgptSignIn = false;
 
   readonly #extraEnv: Readonly<Record<string, string>> | undefined;
   readonly #configOverrides: readonly string[];
@@ -286,6 +317,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
     this.#stopping = false;
     this.#linuxSandboxFailure = null;
+    this.#chatgptSignIn = false;
     this.#decoder = new JsonLineDecoder();
     this.#serverRequestIds.clear();
     const target = cliSpawnTarget(this.#executable, [
@@ -325,7 +357,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
 
     child.once("error", (error) => this.#fail(error, child));
     child.once("exit", (code, signal) => {
-      if (!signal && code === 0) return this.#fail(new Error("Codex App Server exited with code 0."), child);
+      if (!signal && code === 0) return this.#fail(new Error(CODEX_CLEAN_EXIT), child);
       const ending = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
       const fail = () => {
         const detail = (lastCrash ?? lastRecord)?.replace(LOG_TIMESTAMP_PREFIX, "") ?? null;
@@ -359,6 +391,20 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     child.stdin.end();
     yield* endCodexProcess(child);
   }, Effect.uninterruptible);
+
+  readonly refreshAppTools = Effect.fn("CodexAppServer.refreshAppTools")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+  ) {
+    if (!this.#chatgptSignIn) return;
+    const refreshed = yield* Effect.result(
+      this.request("app/installed", { threadId, forceRefresh: true }, decodeRecordResponse, APP_TOOLS_REFRESH_WAIT_MS),
+    );
+    if (Result.isFailure(refreshed))
+      logger.warn("Codex did not refresh the ChatGPT app tools before a routine run.", {
+        timedOut: refreshed.failure.cause instanceof RequestTimeoutError,
+      });
+  });
 
   readonly releaseThread = Effect.fn("CodexAppServer.releaseThread")(function* (
     this: CodexAppServerClient,
@@ -516,6 +562,32 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     );
     return terminals.data.length > 0;
   });
+
+  readonly archiveEndsWork = Effect.fn("CodexAppServer.archiveEndsWork")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+  ) {
+    if (this.#subtreeRunsTurn(threadId)) return true;
+    const subagents = [...this.#subagentParents.keys()].filter((child) => this.#isSubagentOf(child, threadId));
+    const checks = yield* Effect.forEach(
+      [threadId, ...subagents],
+      (thread) =>
+        this.holdsBackgroundWork(thread).pipe(
+          Effect.catch((failure) =>
+            isCodexThreadNotLoaded(failure.cause) ? Effect.succeed(false) : Effect.fail(failure),
+          ),
+        ),
+      { concurrency: "unbounded" },
+    );
+    return checks.some(Boolean) || this.#subtreeRunsTurn(threadId);
+  });
+
+  #subtreeRunsTurn(threadId: string): boolean {
+    return [...this.#liveTurns].some((key) => {
+      const [running] = JSON.parse(key);
+      return isString(running) && this.#isSubagentOf(running, threadId);
+    });
+  }
 
   readonly stopTurnCommands = Effect.fn("CodexAppServer.stopTurnCommands")(function* (
     this: CodexAppServerClient,
@@ -716,7 +788,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     yield* this.request("thread/archive", { threadId }, decodeRecordResponse);
   });
 
-  readonly newestTurnId = Effect.fn("CodexAppServer.newestTurnId")(function* (
+  readonly newestTurn = Effect.fn("CodexAppServer.newestTurn")(function* (
     this: CodexAppServerClient,
     threadId: string,
   ) {
@@ -725,7 +797,8 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       { threadId, limit: 1, sortDirection: "desc", itemsView: "notLoaded" },
       decodeTurnHistoryPage,
     );
-    return page.data[0]?.id ?? null;
+    const turn = page.data[0];
+    return turn ? { id: turn.id, startedAtMs: turn.startedAt === undefined ? null : turn.startedAt * 1000 } : null;
   });
 
   readonly nameThread = Effect.fn("CodexAppServer.nameThread")(function* (
@@ -958,6 +1031,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         resolve: (value) => {
           answered = true;
           if (!continuing) this.#trackTurnContext(method, params, value, sentAt);
+          this.#readAutoCompactLimit(method, params, value);
+          if (method === "account/read")
+            this.#chatgptSignIn = getString(getRecord(value, "account"), "type") === "chatgpt";
           if (steer) {
             this.#acceptSteer(steer);
             if (
@@ -1372,7 +1448,35 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
       this.#persistentThreads.delete(params.threadId);
       this.#turnModels.delete(params.threadId);
       this.#sandboxFolders.delete(params.threadId);
-    } else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
+      this.#autoCompactLimits.delete(params.threadId);
+    } else if (method === "thread/unsubscribe") this.#autoCompactLimits.delete(params.threadId);
+    else if (method === "thread/revert") this.#turnContext.resend(params.threadId);
+  }
+
+  autoCompactTokenLimit(externalThreadId: string): number | null | undefined {
+    return this.#autoCompactLimits.get(externalThreadId)?.tokens;
+  }
+
+  #readAutoCompactLimit(method: string, params: unknown, result: unknown): void {
+    const threadId = startedThreadId(method, params, result);
+    if (threadId === null) return;
+    const limit: AutoCompactLimit = { tokens: undefined };
+    this.#autoCompactLimits.set(threadId, limit);
+    const cwd = isRecord(params) && isString(params.cwd) ? params.cwd : null;
+    const quietTimeoutMs = Math.min(CONFIG_READ_TIMEOUT_MS, this.#requestTimeoutMs - 1);
+    Effect.runFork(
+      this.request("config/read", { includeLayers: false, cwd }, decodeRecordResponse, quietTimeoutMs).pipe(
+        Effect.map((response) => totalAutoCompactLimit(getRecord(response, "config"))),
+        Effect.catch(() => Effect.succeed(null)),
+        Effect.andThen((tokens) =>
+          Effect.sync(() => {
+            limit.tokens = tokens;
+            if (this.#autoCompactLimits.get(threadId) === limit)
+              this.emit("notification", { method: "openbot/auto-compact-limit", params: { threadId } });
+          }),
+        ),
+      ),
+    );
   }
 
   #observeTurnContext(method: string, params: unknown): void {
@@ -1936,6 +2040,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   }
 
   #forgetTurns(): void {
+    this.#autoCompactLimits.clear();
     for (const watch of this.#stopWatches.values()) clearTimeout(watch.timer);
     this.#stopWatches.clear();
     this.#liveTurns.clear();

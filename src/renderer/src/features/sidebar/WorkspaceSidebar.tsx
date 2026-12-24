@@ -12,6 +12,7 @@ import { SidebarMobileAppCard } from "@openbot/ui/features/sidebar/SidebarMobile
 import { type SidebarPromoCard, SidebarPromoDeck } from "@openbot/ui/features/sidebar/SidebarPromoDeck";
 import { sidebarAgentJumpOrder, sidebarAgentOrder } from "@openbot/ui/features/sidebar/sidebar-agent-order";
 import { sidebarChannelWaits } from "@openbot/ui/features/sidebar/sidebar-agent-states";
+import type { SidebarPrimaryAgent } from "@openbot/ui/features/sidebar/sidebar-types";
 import { teamMemberName } from "@openbot/ui/features/team/TeamPersonAvatar";
 import { WrappedPromoCard } from "@openbot/ui/features/wrapped/WrappedEntry";
 import { useText } from "@openbot/ui/text";
@@ -39,6 +40,7 @@ import {
 } from "../agents/agent-thread-attention";
 import { useAgents } from "../agents/agents-context";
 import { useChannels } from "../channels/channels-context";
+import { useDesktopChatLinks } from "../chat-links/desktop-chat-links";
 import { useConversation } from "../conversation/conversation-context";
 import { useDirectMessages } from "../conversation/direct-messages-context";
 import { useSetup } from "../onboarding/onboarding-context";
@@ -63,7 +65,7 @@ import { useSidebar } from "./sidebar-context";
 const MOBILE_APP_DISMISSED_STORAGE_KEY = "openbot:mobile-app-card-dismissed";
 const CHROME_EXTENSION_DISMISSED_STORAGE_KEY = "openbot:chrome-extension-card-dismissed";
 
-export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
+export function WorkspaceSidebar(props: { peopleEnabled: boolean; primaryAgent?: SidebarPrimaryAgent | undefined }) {
   const { t } = useText();
   const layout = useLayout();
   const platform = usePlatform();
@@ -71,6 +73,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const windowPage = useWindowPage();
   const serverScope = useServerScope();
   const { activeServer, activeServerId, activeServerSupportsCapability } = useServers();
+  const chatLinks = useDesktopChatLinks();
   const publishAgent = createPublishAgent(
     (url) => void appPort().openUrl(url),
     () => serverAgentTemplatePublishCalls(activeServer()),
@@ -95,6 +98,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
   const {
     agentList,
     agentListConnecting,
+    agentListDisconnected,
     agentListSettled,
     activeAgent,
     agentSetupDraft,
@@ -433,10 +437,12 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         }
         mutedAgentIds={muteSupported() ? mutedAgentIds() : undefined}
         onSetAgentMuted={muteSupported() ? (agentId, muted) => void setAgentMuted(agentId, muted) : undefined}
+        primaryAgent={props.primaryAgent}
         onHideAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, true) : undefined}
         onRestoreAgent={hideAllowed() ? (agentId) => void setAgentHiddenByUser(agentId, false) : undefined}
         onNewAgentThread={newAgentThread()}
         agentThreads={sideThreads()}
+        chatLinks={platform.landingPreview ? undefined : chatLinks()}
         onOpenAgentWindow={
           platform.landingPreview
             ? undefined
@@ -470,6 +476,7 @@ export function WorkspaceSidebar(props: { peopleEnabled: boolean }) {
         }
         onOpenMarketplace={() => setSkillsMarketplaceOpen(true)}
         agentsConnecting={agentListConnecting()}
+        agentsDisconnected={agentListDisconnected()}
         emptyAction={
           agentList().length === 0 && agentListSettled()
             ? {

@@ -81,6 +81,12 @@ export const messages = {
     '선택한 에이전트 모델 "{model}"을(를) 사용할 수 없어요: {provider}의 목록에 없어요. {provider}가 이 모델에 제공하는 값 중 하나를 사용하세요: {models}',
   "error.agent.modelProviderMismatch": "선택한 모델이 해당 제공자의 모델이 아니에요.",
   "error.agent.modelNotListed": '모델 "{model}"을(를) 사용할 수 없어요. 사용 가능한 모델: {models}.',
+  "error.agent.modelEndpointLoading": '모델 "{model}"은(는) 아직 사용할 수 없어요. {reason} 그다음 다시 시도하세요.',
+  "error.agent.endpointLoading": "{runner}은(는) 현재 작업이 끝나면 이 엔드포인트의 마지막 변경 사항을 읽어요.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner}에 {agents}의 채팅에서 아직 백그라운드 작업(백그라운드 명령 또는 하위 에이전트)이 있어요. {runner}은(는) 그 작업이 끝나면, 작업이 조용해진 뒤 최대 30분 안에 이 엔드포인트의 마지막 변경 사항을 읽어요. {settings}에서 {runner}을(를) 다시 시작하면 지금 바로 읽고 그 작업을 멈춰요.",
+  "error.agent.endpointWaitsForWork":
+    "{runner}에 자신의 채팅에서 아직 백그라운드 작업(백그라운드 명령 또는 하위 에이전트)이 있어요. {runner}은(는) 그 작업이 끝나면, 작업이 조용해진 뒤 최대 30분 안에 이 엔드포인트의 마지막 변경 사항을 읽어요. {settings}에서 {runner}을(를) 다시 시작하면 지금 바로 읽고 그 작업을 멈춰요.",
   "error.agent.providerNotListed":
     "지금 사용할 수 있는 {provider} 모델이 없어요. list_models를 호출해 사용 가능한 모델을 확인하세요.",
   "error.agent.providerNotReady":
@@ -100,6 +106,8 @@ export const messages = {
   "error.agent.waitForTasksBeforeProviderChange":
     "이 에이전트의 작업이 실행 중이에요. 제공자를 변경하기 전에 작업이 끝날 때까지 기다리거나 작업을 중지해 주세요.",
   "error.agent.waitBeforeClearContext": "새 채팅을 시작하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
+  "error.agent.stopBeforeClearContext":
+    "에이전트가 작업 중이거나 대기열에 메시지가 기다리고 있어요. 에이전트를 중지하고 대기 중인 메시지를 삭제하거나, 끝날 때까지 기다리세요. 그런 다음 새 채팅을 시작하세요.",
   "error.agent.waitBeforeCompactContext": "컨텍스트를 압축하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.waitBeforeDeleteHistory": "기록을 삭제하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.compactContextUnavailable": "이 에이전트는 지금 컨텍스트를 압축할 수 없어요.",
@@ -119,6 +127,8 @@ export const messages = {
   "error.agent.endpointRemoved": "이 에이전트가 사용하던 엔드포인트가 제거되었어요. 다른 모델을 선택해 주세요.",
   "error.agent.turnStalled":
     "{provider}이(가) 응답하지 않아 OpenBot이 이 턴을 종료했어요. 메시지를 다시 보내거나 다른 모델을 선택해 주세요.",
+  "error.agent.endpointUnreachable":
+    "이 에이전트를 실행하는 컴퓨터가 {provider}에 연결할 수 없어 OpenBot이 이 턴을 종료했어요. {provider}이(가) 실행 중이고 이 컴퓨터에서 연결할 수 있는지 확인하거나 다른 모델을 선택해 주세요.",
   "error.agent.stepStalled":
     '단계 "{detail}"이(가) 오랫동안 진행되지 않아 OpenBot이 이 턴을 종료했어요. 메시지를 다시 보내 주세요.',
   "error.agent.promptCancelled": "{provider}이(가) 시작 전에 이 메시지를 취소했어요. 메시지를 다시 보내 주세요.",
@@ -126,7 +136,13 @@ export const messages = {
     "{provider}이(가) 실패한 단계를 여러 번 반복해서 OpenBot이 이 턴을 중지했습니다. 메시지를 다시 보내거나 다른 모델을 선택하세요.",
   "error.agent.repeatedStepStopped":
     "{provider}이(가) 같은 단계를 여러 번 반복해서 OpenBot이 이 턴을 중지했습니다. 메시지를 다시 보내거나 다른 모델을 선택하세요.",
+  "error.agent.repetitionStopped":
+    "{provider}이(가) 같은 텍스트를 계속 반복해서 써서 OpenBot이 이 턴을 중지했습니다. 메시지를 다시 보내거나 다른 모델을 선택하세요.",
   "error.agent.answerCutOff": "에이전트가 답변을 마치기 전에 멈춰서 답변이 완전하지 않습니다. 메시지를 다시 보내세요.",
+  "error.agent.routineProviderStopped":
+    "{provider}이(가) 예기치 않게 멈춰서 이 루틴이 중지되었습니다. 작업이 완료되지 않았을 수 있습니다. 에이전트에게 마무리를 요청하거나 루틴을 다시 실행하세요.",
+  "error.agent.routineRestarted":
+    "OpenBot이 다시 시작되어 이 루틴이 중지되었습니다. 작업이 완료되지 않았을 수 있습니다. 에이전트에게 마무리를 요청하거나 루틴을 다시 실행하세요.",
   "error.agent.compactionConnectionLost":
     "에이전트가 컨텍스트를 압축하는 동안 연결이 끊겨 작업이 멈췄어요. 인터넷 연결을 확인한 다음 메시지를 보내 계속해 주세요.",
   "error.agent.compactionConnectionLostAddress":
@@ -182,6 +198,14 @@ export const messages = {
   "error.agent.webSearchSignIn": "웹 검색을 사용하려면 ChatGPT 계정으로 Codex에 로그인해야 합니다.",
   "error.agent.webSearchBusy": "실행 중인 검색과 사이드 질문이 너무 많습니다. 잠시 후 다시 시도하세요.",
   "error.agent.webSearchFailed": "웹 검색이 완료되지 않았습니다. 다시 시도하세요.",
+  "error.agent.webSearchAccount":
+    "이 {provider} 계정은 웹 검색을 사용할 수 없습니다. 요금제를 확인하거나 다른 계정으로 {provider}에 로그인하세요.",
+  "error.agent.webSearchRefused":
+    "{provider}에서 웹 검색을 거부했습니다. 이 네트워크를 차단했을 수 있습니다. 일부 서비스는 VPN, 프록시 또는 일부 국가를 차단합니다. 계정에 검색이 허용되지 않았을 수도 있습니다. VPN을 끄거나 다른 네트워크를 사용한 다음 다시 검색하세요. 또 실패하면 {provider} 계정을 확인하세요.",
+  "error.agent.webSearchProviderBusy": "{provider}이(가) 사용 중입니다. 몇 분 기다린 후 다시 검색하세요.",
+  "error.agent.webSearchOffline":
+    "OpenBot이 웹 검색을 위해 {provider}에 연결하지 못했습니다. 인터넷 연결을 확인한 후 다시 검색하세요.",
+  "error.agent.webSearchUnavailable": "{provider}이(가) 웹 검색을 하지 못했습니다.",
   "error.agent.busyMessageModeLocalOnly":
     "에이전트가 작업 중일 때 메시지를 처리하는 방식은 에이전트를 실행하는 컴퓨터에서만 설정할 수 있어요.",
   "error.agent.backupModelsLocalOnly": "백업 모델은 에이전트를 실행하는 컴퓨터에서만 설정할 수 있어요.",
@@ -203,6 +227,8 @@ export const messages = {
     "이 서버의 메모리가 부족해요. 메시지는 대기열에서 기다리다가 메모리가 확보되면 시작돼요. 더 큰 플랜을 쓰면 서버 메모리가 늘어나요.",
   "error.agent.lowMemoryServer":
     "이 서버의 메모리가 부족해요. 메시지는 대기열에서 기다리다가 메모리가 확보되면 시작돼요.",
+  "error.agent.lowMemoryComputer":
+    "이 컴퓨터의 메모리가 부족해요. 메시지는 대기열에서 기다리다가 메모리가 확보되면 시작돼요. 사용하지 않는 앱을 닫아 메모리를 확보해 주세요.",
   "error.agent.workspaceOnlyToolMissing":
     "워크스페이스 전용 모드에는 {tool}이(가) 필요한데 OpenBot이 찾지 못했어요. 설치하거나 에이전트 설정에서 전체 접근 권한을 선택하세요.",
   "error.agent.codexSandboxUnavailable":

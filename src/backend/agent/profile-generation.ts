@@ -44,6 +44,15 @@ export class ProfileGenerationFailed extends Schema.TaggedError<ProfileGeneratio
 
 const { io: profileIo, rewrap: toProfileGenerationFailed } = causeHelpers(ProfileGenerationFailed);
 
+export const parseGeneratedObject = (answer: string) =>
+  Effect.try({
+    try: () => extractJsonObject(answer),
+    catch: (cause) =>
+      new ProfileGenerationFailed({
+        cause: cause instanceof StructuredOutputError ? new Error(sourceText("error.agent.profileInvalid")) : cause,
+      }),
+  });
+
 export const generateProfile = Effect.fn("Agent.generateProfile")(function* (
   client: AgentClient,
   model: AgentModelOption,
@@ -52,13 +61,7 @@ export const generateProfile = Effect.fn("Agent.generateProfile")(function* (
   cancelled?: () => boolean,
 ) {
   const result = yield* generateTextWithoutTools(client, model, profilePrompt(input, sections), cancelled);
-  const parsed = yield* Effect.try({
-    try: () => extractJsonObject(result),
-    catch: (cause) =>
-      new ProfileGenerationFailed({
-        cause: cause instanceof StructuredOutputError ? new Error(sourceText("error.agent.profileInvalid")) : cause,
-      }),
-  });
+  const parsed = yield* parseGeneratedObject(result);
   const draft = yield* Effect.try({
     try: () => decodeAgentProfileDraft(parsed),
     catch: (cause) => new ProfileGenerationFailed({ cause }),
@@ -83,6 +86,7 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
   mode: ToollessMode = "text",
   images: readonly string[] = [],
   outputSchema: DynamicRecord | null = null,
+  claudeSettingsFolder: string | null = null,
 ) {
   let cleanupFailure: ProfileGenerationFailed | null = null;
   const result = yield* Effect.acquireUseRelease(
@@ -102,6 +106,8 @@ export const generateTextWithoutTools = Effect.fn("Agent.generateTextWithoutTool
         mode,
         images,
         outputSchema,
+        undefined,
+        claudeSettingsFolder,
       ).pipe(Effect.result),
     (cwd) =>
       Effect.gen(function* () {
@@ -182,14 +188,15 @@ const TOOLLESS_FEATURES = { ...NO_TOOL_FEATURES, web_search: false, standalone_w
 
 const NO_AGENTS = { enabled: false };
 
-const SEARCH_PROMPT_CONFIG = {
+const TEXT_PROMPT_CONFIG = {
   "skills.include_instructions": false,
   include_permissions_instructions: false,
-  include_environment_context: false,
   include_collaboration_mode_instructions: false,
   "tools.update_plan.enabled": false,
   "tools.experimental_request_user_input.enabled": false,
 };
+
+const SEARCH_PROMPT_CONFIG = { ...TEXT_PROMPT_CONFIG, include_environment_context: false };
 
 const TURN_INSTRUCTIONS: Record<ToollessMode, { base: string; developer: string }> = {
   text: {
@@ -263,6 +270,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
   images: readonly string[] = [],
   outputSchema: DynamicRecord | null = null,
   existingThread?: string,
+  claudeSettingsFolder: string | null = null,
 ) {
   const provider: ProviderErrorText = { last: null };
   const structured = outputSchema !== null && client.structuredOutput === true;
@@ -286,6 +294,7 @@ export const toollessTurn = Effect.fnUntraced(function* (
             ephemeral: true,
             persistSession: false,
             profileGeneration: true,
+            promptCache: mode !== "text" || structured,
             sandbox: "read-only",
             approvalPolicy: "never",
             dynamicTools: [],
@@ -293,8 +302,9 @@ export const toollessTurn = Effect.fnUntraced(function* (
             environments: [],
             baseInstructions: instructions.base,
             developerInstructions: instructions.developer,
-            config,
+            config: mode === "text" ? { ...config, ...TEXT_PROMPT_CONFIG } : config,
             ...(structured ? { outputSchema } : {}),
+            ...(claudeSettingsFolder ? { claudeSettingsFolder } : {}),
           },
           decodeRecordResponse,
         )
@@ -314,7 +324,10 @@ export const toollessTurn = Effect.fnUntraced(function* (
         "turn/start",
         {
           threadId,
-          input: [{ type: "text", text: prompt }, ...images.map((path) => ({ type: "localImage", path }))],
+          input: [
+            { type: "text", text: prompt.replaceAll("\0", "") },
+            ...images.map((path) => ({ type: "localImage", path })),
+          ],
           model: model.id,
           effort: model.defaultReasoningEffort,
         },

@@ -18,6 +18,7 @@ import {
   workflowLoopEdges,
 } from "@openbot/contracts/ipc";
 import { redactText } from "@openbot/logging";
+import { shortenedParts, shortenedText } from "./shortened-input";
 import { runtimeFields } from "./workflow-graph";
 import { isOpenStep, type StoredWorkflowStep } from "./workflow-run-store";
 
@@ -295,6 +296,45 @@ export function agentFileInputs(
   return [...new Set(files.map((file) => file.attachmentId))];
 }
 
+const TEXT_WRITER_KINDS: ReadonlySet<WorkflowNode["kind"]> = new Set<WorkflowNode["kind"]>(["agent", "llm"]);
+
+type BlankTextCause = "other-trigger" | "branch-not-taken" | "nothing-to-say" | "blank";
+
+export function blankTextMeansSilence(
+  graph: WorkflowGraph,
+  node: WorkflowNode,
+  latest: ReadonlyMap<string, StoredWorkflowStep>,
+): boolean {
+  if (fieldText(node, "message").trim()) return true;
+  const kinds = new Map(graph.nodes.map((other) => [other.id, other.kind]));
+  const before = incoming(graph.edges);
+  const known = new Map<string, BlankTextCause>();
+  const causeOf = (nodeId: string, edges: readonly WorkflowEdge[]): BlankTextCause => {
+    const seen = known.get(nodeId);
+    if (seen) return seen;
+    known.set(nodeId, "other-trigger");
+    const causes = new Set(edges.map(edgeCause));
+    const cause =
+      (["nothing-to-say", "blank", "branch-not-taken"] as const).find((candidate) => causes.has(candidate)) ??
+      "other-trigger";
+    known.set(nodeId, cause);
+    return cause;
+  };
+  const edgeCause = (edge: WorkflowEdge): BlankTextCause => {
+    const source = latest.get(edge.from);
+    if (!source) return kinds.get(edge.from) === "trigger" ? "other-trigger" : "branch-not-taken";
+    const inputs = before.get(source.nodeId) ?? [];
+    if (source.status === "skipped") return causeOf(source.nodeId, inputs);
+    if (source.status !== "done") return "nothing-to-say";
+    if (!edgeActive(edge, source)) return "branch-not-taken";
+    if (TEXT_WRITER_KINDS.has(source.kind)) return "nothing-to-say";
+    const passedOn = PASS_THROUGH_KINDS.has(source.kind) ? causeOf(source.nodeId, textEdges(kinds, inputs)) : "blank";
+    return passedOn === "nothing-to-say" ? passedOn : "blank";
+  };
+  const cause = causeOf(node.id, textEdges(kinds, before.get(node.id) ?? []));
+  return cause === "nothing-to-say" || cause === "branch-not-taken";
+}
+
 export interface StepRecord {
   settings: WorkflowFields;
   sources: WorkflowStepSource[];
@@ -506,13 +546,13 @@ export function fieldText(node: WorkflowNode, name: string): string {
 
 export function inputText(inputs: readonly string[]): string {
   const parts = inputs.map((input) => input.trim()).filter(Boolean);
-  return withinInputLimit(
-    parts.length <= 1 ? (parts[0] ?? "") : parts.map((part, index) => `Input ${index + 1}:\n\n${part}`).join("\n\n"),
+  if (parts.length <= 1) return shortenedText(parts[0] ?? "", INPUT_LIMITS.workflowStepInput);
+  return shortenedParts(
+    parts,
+    INPUT_LIMITS.workflowStepInput,
+    (part, index) => `Input ${index + 1}:\n\n${part}`,
+    "\n\n",
   );
-}
-
-function withinInputLimit(text: string): string {
-  return text.length > INPUT_LIMITS.workflowStepInput ? text.slice(0, INPUT_LIMITS.workflowStepInput) : text;
 }
 
 const NAMED_INPUT_KINDS: ReadonlySet<WorkflowNodeKind> = new Set<WorkflowNodeKind>(["agent", "llm"]);
@@ -579,9 +619,14 @@ export function stepInputText(graph: WorkflowGraph, node: WorkflowNode, inputs: 
     const edge = slots[slot];
     if (!edge) return [];
     const name = inputStepName(nodes.get(edge.from));
-    return [`Input ${slot + 1} (${name}):\n\n${input.text.trim() || "(no text)"}`];
+    return [{ header: `Input ${slot + 1} (${name}):`, text: input.text.trim() || "(no text)" }];
   });
-  return withinInputLimit(parts.join("\n\n"));
+  return shortenedParts(
+    parts.map((part) => part.text),
+    INPUT_LIMITS.workflowStepInput,
+    (text, index) => `${parts[index]?.header ?? ""}\n\n${text}`,
+    "\n\n",
+  );
 }
 
 const AGENT_INPUT_BLOCK = "\n\n--- input ---\n";

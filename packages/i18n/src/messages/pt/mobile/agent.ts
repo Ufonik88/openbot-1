@@ -60,6 +60,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "O servidor não conseguiu concluir esta ação. Tente de novo.",
   "mobile.agent.menu.deleteTitle": "Apagar {name}?",
   "mobile.agent.menu.deleteBody": "O agente será removido deste servidor.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "Isso remove o agente e a conversa dele no OpenBot do app. A fila, as memórias, as rotinas e a área de trabalho dele são excluídas. O histórico dos chats guardado pelo provedor de CLI conectado também é excluído. O Codex só arquiva os chats dele, e parte do histórico do provedor pode ficar.",
   "mobile.agent.menu.markRead": "Marcar como lido",
   "mobile.agent.menu.markUnread": "Marcar como não lido",
   "mobile.agent.menu.mute": "Silenciar",
@@ -200,6 +202,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "Não foi possível salvar as alterações. Tente de novo.",
   "mobile.agent.record.testFailed": "Falha ao iniciar a execução de teste.",
   "mobile.agent.record.memory": "Memória",
+  "mobile.agent.record.memoryTooLong":
+    "Encurte a memória para {limit} caracteres ou divida-a em várias memórias. Uma memória mais longa não é salva.",
   "mobile.agent.record.deleteMemoryTitle": "Apagar memória?",
   "mobile.agent.record.deleteMemoryBody": "Esta memória vai ser removida.",
   "mobile.agent.record.deleteMemory": "Apagar memória",
@@ -379,6 +383,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Máximo",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.effort.persistent": "Persistente",
+  "mobile.agent.runtime.effortFixed": "{effort}, definido por {provider}",
   "mobile.agent.runtime.loadingModels": "Carregando os modelos…",
   "mobile.agent.runtime.noModels": "Este provedor não tem modelos disponíveis.",
   "mobile.agent.runtime.searchModels": "Buscar modelos",

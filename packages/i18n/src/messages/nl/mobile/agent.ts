@@ -61,6 +61,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "De server kan deze actie niet voltooien. Probeer het opnieuw.",
   "mobile.agent.menu.deleteTitle": "{name} verwijderen?",
   "mobile.agent.menu.deleteBody": "Hiermee verwijder je de agent van deze server.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "Hiermee verwijder je de agent en zijn OpenBot-gesprek uit de app. De wachtrij, herinneringen, routines en werkruimte worden verwijderd. De chatgeschiedenis die de verbonden CLI-aanbieder bewaart, wordt ook verwijderd. Codex archiveert zijn chats alleen, en een deel van de aanbiedersgeschiedenis kan blijven.",
   "mobile.agent.menu.markRead": "Markeer als gelezen",
   "mobile.agent.menu.markUnread": "Markeer als ongelezen",
   "mobile.agent.menu.mute": "Dempen",
@@ -192,6 +194,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "Kan de wijzigingen niet opslaan. Probeer het opnieuw.",
   "mobile.agent.record.testFailed": "Kan de testrun niet starten.",
   "mobile.agent.record.memory": "Herinnering",
+  "mobile.agent.record.memoryTooLong":
+    "Kort de herinnering in tot {limit} tekens of verdeel hem over meerdere herinneringen. Een langere herinnering wordt niet opgeslagen.",
   "mobile.agent.record.deleteMemoryTitle": "Herinnering verwijderen?",
   "mobile.agent.record.deleteMemoryBody": "Deze herinnering wordt verwijderd.",
   "mobile.agent.record.deleteMemory": "Herinnering verwijderen",
@@ -368,6 +372,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Max",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.effort.persistent": "Doorlopend",
+  "mobile.agent.runtime.effortFixed": "{effort}, vastgezet door {provider}",
   "mobile.agent.runtime.loadingModels": "Modellen laden…",
   "mobile.agent.runtime.noModels": "Geen modellen beschikbaar voor deze aanbieder.",
   "mobile.agent.runtime.searchModels": "Modellen zoeken",

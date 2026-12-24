@@ -82,6 +82,12 @@ export const messages = defineMessages("error.agent", {
     'The selected agent model "{model}" is unavailable: {provider} does not list it. Use one of these values that {provider} lists for this model: {models}.',
   "error.agent.modelProviderMismatch": "The selected model does not belong to that provider.",
   "error.agent.modelNotListed": 'Model "{model}" is not available. Available models: {models}.',
+  "error.agent.modelEndpointLoading": 'Model "{model}" is not available yet. {reason} Then try again.',
+  "error.agent.endpointLoading": "{runner} reads the last change of this endpoint after its current task stops.",
+  "error.agent.endpointWaitsForAgents":
+    "{runner} still has background work (a background command or subagent) in the chats of {agents}. {runner} reads the last change of this endpoint when that work stops, up to 30 minutes after it goes quiet. A restart of {runner} in {settings} reads it now and stops that work.",
+  "error.agent.endpointWaitsForWork":
+    "{runner} still has background work (a background command or subagent) in its chats. {runner} reads the last change of this endpoint when that work stops, up to 30 minutes after it goes quiet. A restart of {runner} in {settings} reads it now and stops that work.",
   "error.agent.providerNotListed":
     "No {provider} model is available now. Call list_models to see the available models.",
   "error.agent.providerNotReady": "{provider} cannot run now: {reason} The user fixes it in {settings}.",
@@ -101,6 +107,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.waitForTasksBeforeProviderChange":
     "Tasks of this agent are running. Wait for them to finish, or stop them, before changing provider.",
   "error.agent.waitBeforeClearContext": "Wait for the active turn and queue to finish before starting a new chat.",
+  "error.agent.stopBeforeClearContext":
+    "The agent is working, or messages wait in its queue. Stop the agent and remove the waiting messages, or wait until it finishes. Then start a new chat.",
   "error.agent.waitBeforeCompactContext": "Wait for the active turn and queue to finish before compacting the context.",
   "error.agent.waitBeforeDeleteHistory": "Wait for the active turn and queue to finish before deleting the history.",
   "error.agent.compactContextUnavailable": "This agent cannot compact its context now.",
@@ -119,6 +127,8 @@ export const messages = defineMessages("error.agent", {
   "error.agent.endpointRemoved": "The endpoint this agent used was removed. Choose another model for it.",
   "error.agent.turnStalled":
     "{provider} stopped responding, so OpenBot ended this turn. Send the message again, or choose another model.",
+  "error.agent.endpointUnreachable":
+    "The computer that runs this agent cannot connect to {provider}, so OpenBot ended this turn. Make sure that {provider} runs and that this computer can reach it, or choose another model.",
   "error.agent.stepStalled":
     'The step "{detail}" showed no progress for a long time, so OpenBot ended this turn. Send the message again.',
   "error.agent.promptCancelled": "{provider} cancelled this message before it started. Send the message again.",
@@ -126,8 +136,14 @@ export const messages = defineMessages("error.agent", {
     "{provider} repeated a failed step many times, so OpenBot stopped this turn. Send the message again, or choose another model.",
   "error.agent.repeatedStepStopped":
     "{provider} repeated the same step many times, so OpenBot stopped this turn. Send the message again, or choose another model.",
+  "error.agent.repetitionStopped":
+    "{provider} wrote the same text again and again, so OpenBot stopped this turn. Send the message again, or choose another model.",
   "error.agent.answerCutOff":
     "The agent stopped before it finished its answer, so the answer is not complete. Send the message again.",
+  "error.agent.routineProviderStopped":
+    "This routine stopped because {provider} stopped unexpectedly. Its work may not be complete. Ask the agent to finish it, or run the routine again.",
+  "error.agent.routineRestarted":
+    "This routine stopped because OpenBot restarted. Its work may not be complete. Ask the agent to finish it, or run the routine again.",
   "error.agent.compactionConnectionLost":
     "The connection stopped while the agent compacted its context, so the task stopped. Check your internet connection, then send a message to continue.",
   "error.agent.compactionConnectionLostAddress":
@@ -183,6 +199,14 @@ export const messages = defineMessages("error.agent", {
   "error.agent.webSearchSignIn": "Web search needs a Codex sign-in with a ChatGPT account.",
   "error.agent.webSearchBusy": "Too many searches and side questions are running. Try again shortly.",
   "error.agent.webSearchFailed": "The web search did not finish. Try again.",
+  "error.agent.webSearchAccount":
+    "This {provider} account cannot use web search. Check its plan, or sign in to {provider} with a different account.",
+  "error.agent.webSearchRefused":
+    "{provider} refused the web search. It may block this network: some services block VPNs, proxies or some countries. The account may also not be allowed to search. Turn off the VPN or use a different network, then search again. If it fails again, check the {provider} account.",
+  "error.agent.webSearchProviderBusy": "{provider} is busy. Wait a few minutes, then search again.",
+  "error.agent.webSearchOffline":
+    "OpenBot could not reach {provider} for the web search. Check the internet connection, then search again.",
+  "error.agent.webSearchUnavailable": "{provider} could not do the web search.",
   "error.agent.busyMessageModeLocalOnly":
     "What messages do while the agent works can only be set on the computer that runs the agent.",
   "error.agent.backupModelsLocalOnly": "Backup models can only be set on the computer that runs the agent.",
@@ -204,6 +228,8 @@ export const messages = defineMessages("error.agent", {
     "This server is low on memory. Your message waits in the queue and starts when memory is free. A larger plan gives the server more memory.",
   "error.agent.lowMemoryServer":
     "This server is low on memory. Your message waits in the queue and starts when memory is free.",
+  "error.agent.lowMemoryComputer":
+    "This computer is low on memory. Your message waits in the queue and starts when memory is free. Close apps that you do not use to free memory.",
   "error.agent.workspaceOnlyToolMissing":
     "Workspace only needs {tool}, which OpenBot did not find. Install it, or choose Full access in the agent settings.",
   "error.agent.codexSandboxUnavailable":

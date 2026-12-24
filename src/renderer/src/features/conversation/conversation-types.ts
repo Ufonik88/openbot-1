@@ -229,6 +229,7 @@ export interface ConversationProps {
   usageLimitAsk?: UsageLimitAskCardProps | undefined;
   usageLimited?: ((choice: AgentModelChoice) => boolean) | undefined;
   providerFailed?: ((choice: AgentModelChoice) => boolean) | undefined;
+  poolHasRoom?: ((agentId: string) => boolean) | undefined;
   browserTakeover: BrowserTakeoverRequest | undefined;
   onSelectAgent: (agentId: string, tabId?: string) => void;
   agentWaits?: Record<string, SidebarAgentWait> | undefined;
@@ -254,6 +255,7 @@ export interface ConversationProps {
   sendToChannel?:
     | { channels: { id: string; name: string }[]; onSend: (channelId: string, text: string) => void }
     | undefined;
+  onOpenChannel?: ((channelId: string) => void) | undefined;
   onLoadOlder?: (() => void) | undefined;
   onLoadLatest?: (() => Promise<void>) | undefined;
   onRestAtLatest?: ((stillAtLatest: () => boolean, oldestMessageInView: string | undefined) => void) | undefined;
@@ -357,6 +359,7 @@ export interface ConversationMessagePins {
 export interface ConversationThreads {
   readOnly?: boolean | undefined;
   onOpenArchived?: (taskId: string, selected: () => boolean) => Promise<boolean>;
+  onRestoreThreads?: ((taskIds: readonly string[]) => void) | undefined;
   header: ThreadHeaderProps;
   side: SideThreads;
   open: AgentTask | null | undefined;

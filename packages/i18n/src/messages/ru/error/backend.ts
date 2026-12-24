@@ -64,6 +64,10 @@ export const messages = {
   "error.backend.browserSignInSitePrompt":
     "Этот сайт запрашивает собственное имя пользователя и пароль. OpenBot не может отправить такой вход с этого компьютера.",
   "error.backend.browserStopUnsupported": "Этот удалённый хост не может остановить загрузку страницы.",
+  "error.backend.browserSiteDataUnsupported": "Этот удалённый хост не может очистить данные сайта.",
+  "error.backend.browserSiteDataUnavailable": "На этой вкладке нет сайта, поэтому очищать нечего.",
+  "error.backend.browserSiteDataMoved":
+    "На этой вкладке теперь другой сайт, поэтому ничего не очищено. Откройте меню вкладки ещё раз.",
   "error.backend.browserLocationFailed": "Не удалось задать местоположение для страницы.",
   "error.backend.browserPermissionsUnsupported": "Этот удаленный хост не может отвечать на запросы местоположения.",
   "error.backend.browserLocationRequired": "Отправьте местоположение устройства, чтобы разрешить запрос.",
@@ -85,6 +89,10 @@ export const messages = {
     "Провайдер не смог сжать этот чат и пробует снова. Новые сообщения в этом чате ждут, пока сжатие не закончится. Если оно скоро не закончится, OpenBot остановит его и отправит ваши сообщения.",
   "error.backend.contextCompactionFailed":
     "Не удалось сжать этот чат. Чат не изменился. Ожидающие сообщения теперь отправляются агенту.",
+  "error.backend.contextCompactionRefused":
+    "{provider} отказался сжать этот чат. Чат не изменился. Ожидающие сообщения теперь отправляются агенту. Выберите «Сжать сейчас», чтобы попробовать снова, или начните новый чат.",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} отказался сжать этот чат. Два сжатия этого чата подряд не удались, поэтому OpenBot больше не сжимает его автоматически. Выберите «Сжать сейчас», чтобы попробовать снова, или начните новый чат.",
   "error.backend.contextCompactionTimedOut":
     "Сжатие этого чата заняло слишком много времени, поэтому OpenBot остановил его. Чат не изменился. Ожидающие сообщения теперь отправляются агенту.",
   "error.backend.providerModelAtCapacity":
@@ -124,6 +132,12 @@ export const messages = {
     "Ни один участник этого канала не может сжимать по запросу. Участники, которые это поддерживают, сжимают контекст автоматически, когда он почти заполнен.",
   "error.backend.channelCompactProviderUnavailable":
     "Провайдер участников канала сейчас не работает. Обновите провайдеров, затем снова сожмите канал.",
+  "error.backend.channelCompactSessionUnavailable":
+    "Участники не смогли открыть свой разговор в канале, чтобы сжать его. Отправьте сообщение в канал, затем снова сожмите его.",
+  "error.backend.channelCompactStartFailed":
+    "Провайдер участников канала не начал сжатие. Снова сожмите канал позже или начните новый разговор.",
+  "error.backend.channelMemberCompactNotStarted":
+    "Этот агент не смог сжать свой разговор в канале. Другие участники канала сжали свои. Снова сожмите канал позже.",
   "error.backend.channelArchived": "Чтобы отправлять сообщения или менять задачи, сначала восстановите этот канал.",
   "error.backend.channelArchiveRunning": "Остановите текущую работу в этом канале, затем удалите его.",
   "error.backend.channelReferenceUnavailable": "Сообщение канала, на которое есть ссылка, недоступно.",
@@ -195,6 +209,7 @@ export const messages = {
     "В трёх последних запусках «{name}» по расписанию произошли ошибки при запросах к провайдеру. Расписание по-прежнему активно. Проверьте историю запусков и модель агента.",
   "error.backend.routineRunFailedNoReason":
     "Запуск остановился с ошибкой, но причина не пришла. Откройте запуск, чтобы увидеть, что сделал агент.",
+  "error.backend.routineRunNotStarted": "OpenBot не смог открыть папку агента, поэтому этот запуск не начался.",
   "error.backend.turnNotStarted": "Провайдер не начал этот ход.",
   "error.backend.turnStartUnconfirmed":
     "{provider} не подтвердил вовремя, что начал обрабатывать это сообщение. OpenBot не отправляет его снова, чтобы работа не выполнилась дважды. OpenBot ждёт до 5 минут, пока агент начнёт.",
@@ -254,6 +269,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "Не удалось создать видео.",
   "error.backend.videoGenerationNoVideo": "Создание видео не вернуло видео.",
   "error.backend.videoGenerationInterrupted": "Создание видео прервано.",
+  "error.backend.imageGenerationNoReason": "Провайдер не создал изображение и не указал причину. Попробуйте ещё раз.",
+  "error.backend.imageGenerationNoImage": "Генерация изображения не вернула изображение.",
+  "error.backend.imageGenerationInterrupted": "Генерация изображения была прервана.",
   "error.backend.grokVideoNoQuota": "Ваш аккаунт Grok не может создавать видео. Создайте видео за кредиты.",
   "error.backend.attachmentNotRegularFile": "Прикрепить можно лишь обычные файлы: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot не удалось скопировать {name}.",
@@ -324,6 +342,8 @@ export const messages = {
   "error.backend.messagePinLimit":
     "В этом чате 50 закреплённых сообщений. Открепите одно, прежде чем закрепить другое.",
   "error.backend.routineFlowHandoffFailed": "Регулярной задаче не удалось передать работу этому агенту.",
+  "error.backend.routineFlowNoReport": "Предыдущий агент завершил работу без отчёта, поэтому этот агент её не начал.",
+  "error.backend.routineFlowEarlierAgentEnded": "Предыдущий агент не закончил работу, поэтому этот агент её не начал.",
   "error.backend.mcpServerLimit": "OpenBot хранит не больше MCP-серверов: {limit}.",
   "error.backend.mcpServerNameTaken": "MCP-сервер с именем {name} уже существует.",
   "error.backend.mcpServerInvalid": "OpenBot не может сохранить эту конфигурацию сервера MCP.",
@@ -349,7 +369,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} остановлен: этот сервер использовал месячный лимит кредитов на приложения Google. Владелец или администратор может изменить лимит в разделе Настройки сервера > Приложения Google.",
   "error.backend.googleAppsNoCredits":
-    "{service} остановлен: этот сервер использовал бесплатные вызовы приложений Google за этот месяц, и у него недостаточно кредитов для новых. Новые бесплатные вызовы появятся в следующем месяце. Владелец или администратор может купить кредиты в разделе Настройки сервера > Приложения Google.",
+    "{service} остановлен: у этого сервера недостаточно кредитов для новых вызовов приложений Google. Владелец или администратор может купить кредиты в разделе Настройки сервера > Приложения Google.",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} остановлен: этот сервер использовал бесплатные вызовы приложений Google за этот месяц, и у него недостаточно кредитов для новых. Новые бесплатные вызовы появятся в следующем месяце. На компьютере владелец или администратор может купить кредиты в разделе Настройки сервера > Приложения Google.",
   "error.backend.googleAppsCreditsUnavailable":
     "OpenBot сейчас не может получить кредиты для вызовов {service}. Повторите попытку позже.",
   "error.backend.googleAppsMonthlyLimit":
@@ -365,6 +387,8 @@ export const messages = {
     "OpenBot не нашёл Paper. Установите Paper Desktop на компьютер, на котором работает OpenBot. Запустите Paper Desktop, откройте файл и подключитесь снова. Или подключите приложение Paper Cloud, которое работает без Paper Desktop.",
   "error.backend.mcpProviderLimit":
     "Этот агент может использовать только ограниченное число серверов MCP. Чтобы использовать этот сервер, выключите сервер MCP, который агенту не нужен.",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "Агент в режиме «Только рабочее пространство» не может запустить MCP-сервер в рабочей папке. Очистите рабочую папку сервера или выберите «Полный доступ» в настройках агента.",
   "error.backend.mcpRegistrationRefused":
     "Сервер входа пока не принимает OpenBot как приложение. Причина не в вашем аккаунте. Подключитесь другим способом, например через локальный MCP-сервер.",
   "error.backend.mcpRegistrationUnavailable":
@@ -449,6 +473,8 @@ export const messages = {
     "На этом компьютере по адресу {address} не отвечает ни один сервер. Запустите сервер или включите его в приложении, которое его запускает, и повторите попытку.",
   "error.backend.mcpServerBlocked":
     "Этот компьютер заблокировал подключение к серверу. Проверьте брандмауэр или защитное ПО и повторите попытку.",
+  "error.backend.mcpServerCookieCheck":
+    "Этот сервер требует проверку браузера, которая устанавливает cookie. OpenBot не может сохранить этот cookie, поэтому не может подключиться. Попросите владельца сервера отключить эту проверку для этого адреса или используйте другой адрес.",
   "error.backend.mcpServerIncompatible":
     "По этому адресу что-то ответило, но не как сервер MCP через Streamable HTTP. Проверьте URL и обновите приложение, которое запускает сервер.",
   "error.backend.mcpServerKeyNotAccepted": "Сервер не принял ключ API. Проверьте ключ и попробуйте ещё раз.",
@@ -623,6 +649,7 @@ export const messages = {
   "error.backend.mcpSignInAppUnavailable": "Этот компьютер не может хранить приложение входа.",
   "error.backend.taskMoveRefused":
     "Задачей можно запустить только сообщение, которое вы отправили одному этому агенту.",
+  "error.backend.archiveThreadsInUse": "Эти ветки снова используются, поэтому остаются открытыми.",
   "error.backend.taskNotFound": "Эта задача недоступна.",
   "error.backend.taskClosed": "Эта задача закрыта. Откройте её снова, чтобы отправить сообщение.",
   "error.backend.taskStillRunning": "Эта задача ещё выполняется. Дождитесь её остановки, затем закройте её.",

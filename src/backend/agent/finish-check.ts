@@ -1,3 +1,4 @@
+import { relative } from "node:path";
 import {
   type AgentPromptQuestion,
   type AttachmentSummary,
@@ -8,6 +9,7 @@ import {
 } from "@openbot/contracts/ipc";
 import type { UiBlockSpec } from "@openbot/contracts/ui-blocks";
 import { Schema } from "effect";
+import { isWithin } from "../workspace-paths";
 import { tagSafe } from "./developer-instructions";
 import { ROUTINE_NO_UPDATE_TOOL, ROUTINE_REPORT_FAILURE_TOOL } from "./routine-quiet-runs";
 
@@ -26,6 +28,7 @@ const CONTEXT_CHARACTERS = 600;
 const ANSWER_CHARACTERS = 4_000;
 const STEP_LINES = 40;
 const STEP_CHARACTERS = 160;
+const FOLDER_CHARACTERS = 80;
 const RESULT_CHARACTERS = 240;
 const MISSING_CHARACTERS = 600;
 const EARLIER_ANSWERS = 3;
@@ -39,14 +42,19 @@ export const FinishCheckResult = Schema.Struct({
   missing: Schema.optional(Schema.NullOr(Schema.String)),
   otherSubject: Schema.optional(Schema.NullOr(Schema.Boolean)),
   onlyMoreSources: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  workVerb: Schema.optional(Schema.NullOr(Schema.String)),
+  onlyFeedback: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  standingFileTask: Schema.optional(Schema.NullOr(Schema.Boolean)),
   asksApproval: Schema.optional(Schema.NullOr(Schema.Boolean)),
   alreadyApproved: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  waitsForUser: Schema.optional(Schema.NullOr(Schema.Boolean)),
 });
 export type FinishCheckResult = typeof FinishCheckResult.Type;
 
 interface FinishCheckStep extends ConversationTraceStep {
   tool?: string | undefined;
   result?: string | undefined;
+  folder?: string | undefined;
 }
 
 export const ROUTINE_RUN_AUTHOR = "routine run";
@@ -54,6 +62,7 @@ export const ROUTINE_RUN_AUTHOR = "routine run";
 export interface FinishCheckChatLine {
   author: ConversationMessage["author"] | typeof ROUTINE_RUN_AUTHOR;
   text: string;
+  fromPerson?: true;
 }
 
 export interface FinishCheckInput {
@@ -80,6 +89,7 @@ export interface FinishCheckInput {
   awaitsTeammate?: boolean;
   awaitsEvent?: boolean;
   briefedThread?: boolean;
+  decidesOpenPlan?: boolean;
   clock?: FinishCheckClock;
 }
 
@@ -156,6 +166,7 @@ const clipEnd = (text: string, limit: number) => (text.length <= limit ? text : 
 
 const MIDDLE_LEFT_OUT = "\n[… the middle of this answer is left out …]\n";
 const REQUEST_MIDDLE_LEFT_OUT = "\n[… the middle of this request message is left out …]\n";
+const LATER_MIDDLE_LEFT_OUT = " [… the middle of this later message is left out …] ";
 
 export function startAndEnd(text: string, limit: number, marker: string): string {
   if (text.length <= limit) return text;
@@ -183,6 +194,15 @@ function requestParts(request: readonly string[]): string[] {
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+function laterChatLines(later: readonly FinishCheckChatLine[]): string[] {
+  const lines = later.map((message) => ({ ...message, text: oneLine(message.text) }));
+  const limit = requestMessageLimit(lines.filter((line) => line.fromPerson).map((line) => line.text.length));
+  return lines.map(
+    ({ author, text, fromPerson }) =>
+      `${author}: ${fromPerson ? startAndEnd(text, limit, LATER_MIDDLE_LEFT_OUT) : clip(text, CONTEXT_CHARACTERS)}`,
+  );
+}
 
 function resultPart(result: string): string {
   const text = oneLine(result);
@@ -359,6 +379,12 @@ function requestAttachmentLines(attachments: readonly string[]): string[] {
   ];
 }
 
+export function stepFolder(folder: string, workspaceRoots: readonly string[]): string | null {
+  if (workspaceRoots.some((root) => relative(root, folder) === "")) return null;
+  const root = workspaceRoots.find((candidate) => isWithin(candidate, folder));
+  return root === undefined ? folder : relative(root, folder);
+}
+
 function stepLine(step: FinishCheckStep): string {
   const named = [step.tool, step.command].filter((part) => part !== undefined && part.trim() !== "").join(": ");
   const what = oneLine(named || (step.text ?? "tool"));
@@ -367,7 +393,8 @@ function stepLine(step: FinishCheckStep): string {
     : step.result
       ? ` → ${resultPart(step.result)}`
       : "";
-  return `- ${clip(what, STEP_CHARACTERS)}${outcome}`;
+  const place = step.folder ? `[in folder ${clipEnd(oneLine(step.folder), FOLDER_CHARACTERS)}] ` : "";
+  return `- ${place}${clip(what, STEP_CHARACTERS)}${outcome}`;
 }
 
 export function finishCheckPrompt(input: FinishCheckInput): string {
@@ -381,6 +408,8 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
   const attached = requestAttachmentLines(input.requestAttachments ?? []);
   const request = requestParts(input.request);
   const requestPartShown = request.some((text) => text.includes(REQUEST_MIDDLE_LEFT_OUT));
+  const later = laterChatLines(input.later ?? []);
+  const laterPartShown = later.some((line) => line.includes(LATER_MIDDLE_LEFT_OUT));
   const answer = answerPart(input.answer.trim(), ANSWER_CHARACTERS);
   const partShown = answer.includes(MIDDLE_LEFT_OUT) || earlier.some((line) => line.includes(MIDDLE_LEFT_OUT));
   const resultsShortened = shownTools.some(
@@ -441,13 +470,18 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "</task-reports>",
         ]
       : []),
-    ...(input.later && input.later.length > 0
+    ...(later.length > 0
       ? [
           "",
           `The chat after the request and before ${input.reports?.length ? "these results" : "the teammate replies"}, oldest first. A later user message can change or stop the request:`,
           "<later-chat>",
-          ...input.later.map((message) => `${message.author}: ${clip(oneLine(message.text), CONTEXT_CHARACTERS)}`),
+          ...later,
           "</later-chat>",
+          ...(laterPartShown
+            ? [
+                "A long user message in <later-chat> shows only its start and its end. The middle part that is left out can also change the request. It does not show that work is done or missing: judge from the parts that you see.",
+              ]
+            : []),
         ]
       : []),
     ...(input.context.length > 0
@@ -546,6 +580,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
           "A search is different, because it can always find one more source. When the request asks for a wide or complete search and gives no number, the search is done when the agent names at least three sources that it checked and the last ones gave nothing new. Do not ask for more sources then, but a source that the request names must still be checked.",
         ]
       : []),
+    'A number that the request sets as a target, such as a load time, is a special case. When the agent already improved and measured that number, and the answer says that the rest comes from a limit that the agent cannot change, such as a closed library or the limit of an outside service, choose "done" and do not suggest other ways. A missed target with no such limit, or with a way to improve it that the answer names and that the agent can do now without the user, is "continue". A step that failed is not such a limit.',
     'If the agent cannot start a requested timer or alarm and asks whether to schedule a chat reminder instead, choose "user". The substitution needs consent.',
     ...(routineChanged
       ? [
@@ -587,7 +622,7 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
       : []),
     ...(attached.length > 0
       ? [
-          "A file in <request-attachments> is something that the user shared. It is not a task by itself: only the text of the request says what work the user asked for. When the text only shows, describes, or asks about a shared file, an answer completes it. When the text asks the agent to do work with the file, such as to fix, build, or change what it shows, check that work as usual.",
+          "A file in <request-attachments> is something that the user shared. It is not a task by itself: the text of the request says what work the user asked for, or a saved instruction or an earlier message of the user that says what to do with each such file. When the text only shows, describes, or asks about a shared file, an answer completes it. When the text asks the agent to do work with the file, such as to fix, build, or change what it shows, check that work as usual.",
         ]
       : []),
     ...(files.length > 0
@@ -596,16 +631,28 @@ export function finishCheckPrompt(input: FinishCheckInput): string {
         ]
       : []),
     "",
-    `JSON shape: {"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.awaitsEvent ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},"asksApproval":true|false,"alreadyApproved":true|false}`,
+    `JSON shape: {${attached.length > 0 ? '"workVerb":"...","onlyFeedback":true|false,"standingFileTask":true|false,' : ""}"verdict":"done"|"continue"|"user"|"blocked"${input.awaitsTeammate || input.awaitsEvent ? '|"waiting"' : ""},"missing":"for continue only: what is not done, as at most 3 short instructions to the agent","otherSubject":true|false${input.searched ? ',"onlyMoreSources":true|false' : ""},"asksApproval":true|false,"alreadyApproved":true|false${input.decidesOpenPlan ? ',"waitsForUser":true|false' : ""}}`,
     'For "continue", set "otherSubject" to true when the missing work is on an earlier topic of the chat than the newest chat messages, the request does not name that earlier topic, and the agent did the request on the topic of the newest chat messages. Else set it to false.',
     ...(input.searched
       ? [
           'For "continue", set "onlyMoreSources" to true only when the only missing work is to look at more sources, sites, or places for more results, the agent already checked at least three sources, and the last ones gave nothing new. Set it to false when the agent checked only one or two sources, when the last source still gave new results, or when the request names a source that the agent did not check or a number that is not reached.',
         ]
       : []),
+    ...(attached.length > 0
+      ? [
+          '"workVerb": the verb in the text of the request that tells the agent to do work, such as build, make, fix, or change, copied exactly. Use "" when the text has no such verb, for example when it is only a title or a list of parts. A noun or an adjective is not a verb. Do not add a verb that the user did not write.',
+          '"onlyFeedback": true when the answer only gives an opinion, remarks, or ideas about the shared file as it is. Set it to false when the answer gives something made from the file, such as a summary, a translation, a list, facts, or a change, also when it gives only a part of it, or when the answer says that the agent will do work.',
+          '"standingFileTask": true only when the saved instructions of the agent or an earlier message of the user tell the agent to do work with files such as this one when the user sends them, for example to build each picture. Set it to false when they only say how to do work, or when they do not speak of files that the user sends.',
+        ]
+      : []),
     'Set "asksApproval" and "alreadyApproved" for each verdict, apart from the verdict itself.',
     '"asksApproval": true when the last answer shows a plan, a proposal, options, or a set of changes that the agent made up, and asks the user to approve, confirm, answer, or choose before the agent starts it. Set it to false when the answer only offers to do or to finish work that the request already names, with no plan or proposal to look at, or when it only asks about a small detail such as a file name or a format.',
     '"alreadyApproved": true only when a message of the user or the saved instructions of the agent say to go ahead with this plan, or to work without asking. A request that names the work is not an approval of a plan that the user did not see yet, also when it says to make a plan and then do the work.',
+    ...(input.decidesOpenPlan
+      ? [
+          '"waitsForUser": look at the next plan step that is not completed. Set it to true when the last answer asks the user for approval, an answer, a decision, or an action before the agent does that step, as a question or as a statement, also when the request told the agent to stop there and ask, and also when the verdict is "done". Set it to false when a message of the user or the saved instructions of the agent already gave that approval or answer, or say to work without asking. Set it to false when the answer only reports progress, offers to go on with work that the request told the agent to do, or says that the work is done.',
+        ]
+      : []),
   ].join("\n");
 }
 
@@ -613,11 +660,25 @@ export function waitsForApproval(result: FinishCheckResult): boolean {
   return result.asksApproval === true && result.alreadyApproved !== true;
 }
 
+export function finishCheckNeedsUser(result: FinishCheckResult): boolean {
+  return (
+    result.verdict === "user" ||
+    result.verdict === "blocked" ||
+    waitsForApproval(result) ||
+    (result.waitsForUser === true && result.verdict !== "continue")
+  );
+}
+
+export function describesSharedFile(result: FinishCheckResult): boolean {
+  return result.onlyFeedback === true && result.workVerb?.trim() === "" && result.standingFileTask !== true;
+}
+
 export function finishCheckGap(result: FinishCheckResult): string | null {
   if (
     result.verdict !== "continue" ||
     result.otherSubject === true ||
     result.onlyMoreSources === true ||
+    describesSharedFile(result) ||
     waitsForApproval(result)
   )
     return null;

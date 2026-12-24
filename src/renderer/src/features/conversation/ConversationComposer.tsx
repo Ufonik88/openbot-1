@@ -19,12 +19,11 @@ import {
   customProviderOfModel,
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
-  isTeammateRequest,
+  localVoiceModelBytes,
   type QueueSnapshot,
   queueHoldWorker,
   routineRunsTurn,
   savedCustomModelId,
-  whisperModelBytes,
 } from "@openbot/contracts/ipc";
 import {
   TEAM_ANY_FILE_ATTACHMENTS_CAPABILITY,
@@ -93,7 +92,7 @@ import { createComposerResize } from "./composer-resize";
 import { useConversationController } from "./conversation-controller-context";
 import { composerDraftKey } from "./conversation-keys";
 import { useConversationViewScope } from "./conversation-scope";
-import { appsToConnect } from "./marketplace-app-state";
+import { appsToConnect, conversationMacAppsUnavailable } from "./marketplace-app-state";
 import { suggestionForLatestTurn } from "./prompt-suggestions";
 import { isMissingAttachmentUpload } from "./restored-draft-attachments";
 import { composerUploadFiles } from "./stores/attachment-upload-store";
@@ -126,6 +125,7 @@ export function ConversationComposer() {
     currentChatErrorLink,
     currentChatErrorDetails,
     currentChatErrorNotice,
+    currentChatErrorCompactionRefusal,
     currentChatErrorRetry,
     currentVoiceRetry,
     currentRetryModels,
@@ -183,6 +183,7 @@ export function ConversationComposer() {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
+    otherVoiceLanguageModelId,
     chooseOtherVoiceLanguage,
     voiceLiveText,
     voicePhase: sharedVoicePhase,
@@ -212,6 +213,7 @@ export function ConversationComposer() {
           connectors: props.connectors,
           plugins: marketplacePluginsForServer(props.server),
           mcpServers: mcpServers(),
+          macAppsUnavailable: conversationMacAppsUnavailable(props),
           t,
         })
       : [],
@@ -311,7 +313,7 @@ export function ConversationComposer() {
       : undefined;
   const newChat = () => {
     const start = startNewMainChat();
-    return props.agent && start ? { agent: props.agent, start } : undefined;
+    return props.agent && start ? { agent: props.agent, start, working: Boolean(props.activeTurnId) } : undefined;
   };
   const newChatMenuItem = () => {
     const action = newChat();
@@ -321,6 +323,17 @@ export function ConversationComposer() {
     const value = context()?.compaction;
     return value && value.id !== dismissedCompactions()[currentChatConversationKey() ?? ""] ? value : null;
   };
+  createEffect(
+    () => {
+      const failed = compaction();
+      return failed?.status === "failed" && currentChatErrorCompactionRefusal()
+        ? { chat: currentChatConversationKey() ?? "", id: failed.id }
+        : null;
+    },
+    (explained) => {
+      if (explained) setDismissedCompactions((current) => ({ ...current, [explained.chat]: explained.id }));
+    },
+  );
 
   const signInRequired = createMemo(() => {
     const provider = props.agent?.provider;
@@ -565,13 +578,14 @@ export function ConversationComposer() {
     if (!provider || !isKnownAgentProvider(provider)) return null;
     const spent = spentUsageWindow(props.accountUsage?.limits, provider, agentAccountId(), props.agent?.model, now());
     if (!spent) return null;
-    const { slot, window, covers } = spent;
+    const { slot, window, covers, group } = spent;
     const onCredits = spent.onCredits && !heldAtUsageLimit(provider);
     return {
       provider,
       resetsAt: window.resetsAt,
       covers,
       onCredits,
+      group,
       key: JSON.stringify([slot, window.windowDurationMins, onCredits]),
     };
   });
@@ -580,9 +594,13 @@ export function ConversationComposer() {
     const email = status?.accounts?.find((account) => account.id === agentAccountId())?.email ?? status?.email;
     return JSON.stringify([props.agent?.provider, agentAccountId(), email]);
   };
+  const poolHasRoom = () => {
+    const agentId = props.agent?.id;
+    return agentId !== undefined && props.poolHasRoom?.(agentId) === true;
+  };
   const usageNotice = () => {
     const limit = usageExhausted();
-    if (!limit?.covers || signInRequired()) return null;
+    if (!limit?.covers || signInRequired() || poolHasRoom()) return null;
     const chat = currentChatConversationKey() ?? "";
     return dismissedUsageLimits[usageNoticeAccount()]?.[chat] === limit.key ? null : limit;
   };
@@ -721,6 +739,7 @@ export function ConversationComposer() {
                 title={channel ? t("chat.awaiting.subtasks") : undefined}
                 onDismiss={dismissAwaitingReplies}
                 onOpenAgent={openWaitingAgent}
+                onOpenChannel={channel ? undefined : props.onOpenChannel}
                 onSteer={
                   props.activeTurnId && !channel && steers() && !steerRefused() ? props.onSteerQueuedMessage : undefined
                 }
@@ -771,7 +790,9 @@ export function ConversationComposer() {
                       )}
                       agentRequestRuns={props.queue?.deliveries.some(
                         (delivery) =>
-                          isTeammateRequest(delivery) &&
+                          delivery.sender.kind === "agent" &&
+                          delivery.sender.agentId !== delivery.recipientAgentId &&
+                          delivery.expectsReply !== false &&
                           (delivery.status === "starting" || delivery.status === "running"),
                       )}
                       onRunAsTask={props.threads?.onRunQueuedMessage}
@@ -890,7 +911,9 @@ export function ConversationComposer() {
             {() => (
               <ComposerNotice
                 tone="info"
-                body={t("composer.voice.languageNotice", { size: format.fileSize(whisperModelBytes()) })}
+                body={t("composer.voice.languageNotice", {
+                  size: format.fileSize(localVoiceModelBytes(otherVoiceLanguageModelId())),
+                })}
                 action={
                   <Button type="button" size="sm" onClick={() => void chooseOtherVoiceLanguage()}>
                     {t("composer.voice.languageNotice.action")}
@@ -937,6 +960,7 @@ export function ConversationComposer() {
                 provider={spent().provider}
                 resetsAt={spent().resetsAt}
                 onCredits={spent().onCredits}
+                group={spent().group}
                 onDismiss={() => {
                   const account = usageNoticeAccount();
                   const chat = currentChatConversationKey() ?? "";
@@ -1115,7 +1139,6 @@ export function ConversationComposer() {
               disabled={
                 attachmentBusy() || submitting() || voicePhase() === "transcribing" || !agentReady() || savePending()
               }
-              attachDisabled={attachmentBusy()}
               onAttach={openAttachmentPicker}
               onAskScreen={askScreen()}
               onPickSkill={pickSkill()}
@@ -1131,7 +1154,12 @@ export function ConversationComposer() {
               </Show>
               <Show when={attachmentBusy() && props.runtime?.cancelImportFiles} keyed>
                 {(cancelImportFiles) => (
-                  <Button variant="ghost" type="button" onClick={() => void cancelImportFiles()}>
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    class="composer-upload-cancel"
+                    onClick={() => void cancelImportFiles()}
+                  >
                     {t("composer.upload.cancel")}
                   </Button>
                 )}

@@ -61,6 +61,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "Der Server konnte diese Aktion nicht abschließen. Versuche es erneut.",
   "mobile.agent.menu.deleteTitle": "{name} löschen?",
   "mobile.agent.menu.deleteBody": "Dadurch wird der Agent von diesem Server entfernt.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "Dies entfernt den Agenten und seine OpenBot-Unterhaltung aus der App. Seine Warteschlange, Erinnerungen, Routinen und sein Arbeitsbereich werden gelöscht. Der Verlauf seiner Chats beim verbundenen CLI-Anbieter wird ebenfalls gelöscht. Codex archiviert seine Chats nur, und ein Teil des Anbieterverlaufs kann bleiben.",
   "mobile.agent.menu.markRead": "Als gelesen markieren",
   "mobile.agent.menu.markUnread": "Als ungelesen markieren",
   "mobile.agent.menu.mute": "Stummschalten",
@@ -194,6 +196,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "Die Änderungen konnten nicht gespeichert werden. Versuche es erneut.",
   "mobile.agent.record.testFailed": "Der Testlauf konnte nicht gestartet werden.",
   "mobile.agent.record.memory": "Erinnerung",
+  "mobile.agent.record.memoryTooLong":
+    "Kürze die Erinnerung auf {limit} Zeichen oder teile sie in mehrere Erinnerungen auf. Eine längere Erinnerung wird nicht gespeichert.",
   "mobile.agent.record.deleteMemoryTitle": "Erinnerung löschen?",
   "mobile.agent.record.deleteMemoryBody": "Diese Erinnerung wird entfernt.",
   "mobile.agent.record.deleteMemory": "Erinnerung löschen",
@@ -375,6 +379,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Maximal",
   "mobile.agent.runtime.effort.ultra": "Ultra",
   "mobile.agent.runtime.effort.persistent": "Dauerhaft",
+  "mobile.agent.runtime.effortFixed": "{effort}, festgelegt von {provider}",
   "mobile.agent.runtime.loadingModels": "Modelle werden geladen…",
   "mobile.agent.runtime.noModels": "Für diesen Anbieter sind keine Modelle verfügbar.",
   "mobile.agent.runtime.searchModels": "Modelle suchen",

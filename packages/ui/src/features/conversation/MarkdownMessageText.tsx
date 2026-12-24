@@ -1,5 +1,6 @@
 import { fileReferenceName, isFileReference } from "@openbot/brand/file-reference";
 import { attachmentReferenceAt } from "@openbot/contracts/attachment-references";
+import { nestedMarkdownFence, settledBeforeNestedMarkdown } from "@openbot/contracts/chat-code-fence";
 import {
   blockChatMath,
   chatMathBlockInterrupts,
@@ -13,6 +14,7 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { dashboardPageActionId, dashboardPageLinkId } from "@openbot/contracts/ipc";
 import { markdownImageName } from "@openbot/contracts/markdown-preview-text";
 import { replyTables } from "@openbot/contracts/markdown-tables";
+import { lexWrappedReply } from "@openbot/contracts/markdown-wrapper-tags";
 import { isMaskedLinkTarget } from "@openbot/contracts/masked-text";
 import { Button, Check, Checkbox, Image as ImageIcon, InlineFileNameText, LayoutDashboard } from "@openbot/ui";
 import { ReferenceChip } from "@openbot/ui/reference-chip";
@@ -46,8 +48,10 @@ export interface MessagePages {
 
 type MarkdownMessageTextProps = Omit<RichMessageTextProps, "showCitationFooter"> & {
   agentReply?: boolean;
+  agentText?: boolean | undefined;
   showCitationFooter?: boolean;
   streaming?: boolean;
+  cut?: boolean | undefined;
   pages?: MessagePages | undefined;
   imagesAsLinks?: boolean | undefined;
   onOpenImage?: ((image: HTMLImageElement) => void) | undefined;
@@ -63,7 +67,7 @@ const PRIMARY_ACTION_TITLE = "primary";
 
 type MarkdownContentProps = Omit<
   MarkdownMessageTextProps,
-  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply"
+  "body" | "showCitationFooter" | "streaming" | "streamingTailAfter" | "agentReply" | "agentText" | "cut"
 > & {
   fileDirectory: FileDirectoryContext | null;
 };
@@ -110,6 +114,10 @@ const options: MarkedExtension = {
   gfm: true,
   breaks: true,
   tokenizer: {
+    fences(source) {
+      const fence = nestedMarkdownFence(source);
+      return fence ? { type: "code", ...fence } : false;
+    },
     lheading(source) {
       const heading = this.rules.block.lheading.exec(source);
       return heading && chatMathBlockInterrupts(source, heading[0].length) ? undefined : false;
@@ -211,11 +219,11 @@ class LexerCache<T> {
 const lexerCache = new LexerCache<TokensList>();
 const inlineLexerCache = new LexerCache<Token[]>();
 
-function lexBlockTokens(body: string, parser = markdown): TokensList {
-  const key = (parser === replyMarkdown ? "reply:" : "text:") + body;
+function lexBlockTokens(body: string, parser = markdown, fromAgent = false): TokensList {
+  const key = `${parser === replyMarkdown ? "reply" : "text"}${fromAgent ? "+agent" : ""}:${body}`;
   const cached = lexerCache.get(key);
   if (cached) return cached;
-  const tokens = parser.lexer(body);
+  const tokens = (fromAgent ? lexWrappedReply(parser, body) : undefined) ?? parser.lexer(body);
   lexerCache.set(key, tokens);
   return tokens;
 }
@@ -243,7 +251,7 @@ function lexStreamingTokens(body: string, previous: StreamedTokens | undefined, 
       chatMathBlockStart(token.raw) !== undefined,
   );
   if (openMath !== -1) kept = openMath;
-  const settled = previous.tokens.slice(0, kept);
+  const settled = previous.tokens.slice(0, settledBeforeNestedMarkdown(previous.tokens, kept));
   const settledLength = settled.reduce((length, token) => length + token.raw.length, 0);
   const previousLength = previous.tokens.reduce((length, token) => length + token.raw.length, 0);
   if (settled.length === 0 || previousLength !== previous.body.length) return parser.lexer(body);
@@ -261,7 +269,7 @@ function lexInlineTokens(body: string): Token[] {
 }
 
 export function replyTokens(body: string): Token[] {
-  return lexBlockTokens(body, replyMarkdown);
+  return lexBlockTokens(body, replyMarkdown, true);
 }
 
 export function markdownBlocks(body: string): DashboardPageBlocks {
@@ -272,12 +280,15 @@ export function MarkdownMessageText(props: MarkdownMessageTextProps) {
   let streamed: StreamedTokens | undefined;
   const tokens = createMemo(() => {
     const parser = props.agentReply ? replyMarkdown : markdown;
+    const fromAgent = props.agentReply === true || props.agentText === true;
     if (props.streaming !== true) {
       streamed = undefined;
-      return lexBlockTokens(props.body, parser);
+      const wrapped = fromAgent && props.cut ? lexWrappedReply(parser, props.body, { previous: undefined }) : undefined;
+      return wrapped ?? lexBlockTokens(props.body, parser, fromAgent);
     }
     const body = props.body.replace(/\r\n?/gu, "\n");
-    const tokens = lexStreamingTokens(body, streamed, parser);
+    const wrapped = fromAgent ? lexWrappedReply(parser, body, { previous: streamed?.tokens }) : undefined;
+    const tokens = wrapped ?? lexStreamingTokens(body, streamed, parser);
     streamed = { body, tokens, parser };
     return tokens;
   });
@@ -1603,7 +1614,7 @@ export type MessageImageFile = FileDirectoryContext;
 export function messageImageFiles(body: string): MessageImageFile[] {
   if (!body.includes("`") && !body.includes("[")) return [];
   const files = new Map<string, MessageImageFile>();
-  const tokens = lexBlockTokens(body, replyMarkdown);
+  const tokens = lexBlockTokens(body, replyMarkdown, true);
   const directories = replyFileDirectories(tokens);
   for (const [index, block] of tokens.entries()) {
     if (block.type === "table" || block.type === "code") continue;

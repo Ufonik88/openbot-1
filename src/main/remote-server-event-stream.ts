@@ -23,6 +23,10 @@ import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
 import {
+  addPromptAnsweringAgents,
+  TEAM_PROMPT_ANSWERED_BY_CAPABILITY,
+} from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
+import {
   addPromptCloseReasons,
   TEAM_PROMPT_CLOSE_REASON_CAPABILITY,
 } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
@@ -43,6 +47,10 @@ import {
   addUiBlockAdminActions,
   TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY,
 } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
+import {
+  addUiBlockArchiveThreads,
+  TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY,
+} from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
 import { TEAM_PROTOCOL_V1_WEBSOCKET } from "@openbot/contracts/team-protocol/v1";
 import {
   encodeTeamProtocolV1CurrentClientEvent,
@@ -737,8 +745,11 @@ export class RemoteEventStream {
             if (this.#advertises(serverId, SKILL_LEARNING_CAPABILITY)) addSkillSuggestionNames(event, value);
             if (this.#advertises(serverId, TEAM_PROMPT_DETAIL_CAPABILITY)) addPromptQuestionDetails(event, value);
             if (this.#advertises(serverId, TEAM_PROMPT_CLOSE_REASON_CAPABILITY)) addPromptCloseReasons(event, value);
+            if (this.#advertises(serverId, TEAM_PROMPT_ANSWERED_BY_CAPABILITY)) addPromptAnsweringAgents(event, value);
             if (this.#advertises(serverId, TEAM_UI_BLOCK_ADMIN_ACTIONS_CAPABILITY))
               addUiBlockAdminActions(event, value);
+            if (this.#advertises(serverId, TEAM_UI_BLOCK_ARCHIVE_THREADS_CAPABILITY))
+              addUiBlockArchiveThreads(event, value);
             if (this.#advertises(serverId, TEAM_REPLY_STEPS_CAPABILITY)) addReplySteps(event, value);
             addVoiceRecordings(event, value);
             addAttachmentDimensions(event, value);

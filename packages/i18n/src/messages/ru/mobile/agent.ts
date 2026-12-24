@@ -61,6 +61,8 @@ export const messages = {
   "mobile.agent.menu.actionFailed": "Сервер не смог выполнить это действие. Попробуйте ещё раз.",
   "mobile.agent.menu.deleteTitle": "Удалить {name}?",
   "mobile.agent.menu.deleteBody": "Агент пропадёт с этого сервера.",
+  "mobile.agent.menu.deleteBodyWithProviderHistory":
+    "Агент и его диалог в OpenBot будут удалены из приложения. Его очередь, воспоминания, регулярные задачи и рабочее пространство удаляются. История его чатов, которую хранит подключённый CLI-провайдер, тоже удаляется. Codex только архивирует свои чаты, и часть истории провайдера может остаться.",
   "mobile.agent.menu.markRead": "Отметить прочитанным",
   "mobile.agent.menu.markUnread": "Непрочитано",
   "mobile.agent.menu.mute": "Отключить уведомления",
@@ -205,6 +207,8 @@ export const messages = {
   "mobile.agent.record.saveFailed": "Не удалось сохранить изменения. Попробуйте ещё раз.",
   "mobile.agent.record.testFailed": "Не удалось начать пробный запуск.",
   "mobile.agent.record.memory": "Запись памяти",
+  "mobile.agent.record.memoryTooLong":
+    "Сократите запись памяти до {limit} символов или разделите её на несколько записей. Более длинная запись не сохраняется.",
   "mobile.agent.record.deleteMemoryTitle": "Удалить эту запись памяти?",
   "mobile.agent.record.deleteMemoryBody": "Эта запись памяти будет удалена.",
   "mobile.agent.record.deleteMemory": "Удалить запись памяти",
@@ -390,6 +394,7 @@ export const messages = {
   "mobile.agent.runtime.effort.max": "Предельный",
   "mobile.agent.runtime.effort.ultra": "Ультра",
   "mobile.agent.runtime.effort.persistent": "Непрерывный",
+  "mobile.agent.runtime.effortFixed": "{effort}, задаёт {provider}",
   "mobile.agent.runtime.loadingModels": "Загружаем модели…",
   "mobile.agent.runtime.noModels": "Для этого провайдера моделей нет.",
   "mobile.agent.runtime.searchModels": "Поиск моделей",

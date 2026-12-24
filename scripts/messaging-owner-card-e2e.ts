@@ -29,6 +29,19 @@ const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
 
+const SENT_CHECK_MS = 75_000;
+const realSetTimeout = globalThis.setTimeout;
+const sentChecks: (() => void)[] = [];
+Object.defineProperty(globalThis, "setTimeout", {
+  configurable: true,
+  writable: true,
+  value: (handler: (...args: unknown[]) => void, timeout?: number, ...args: unknown[]) => {
+    if (timeout !== SENT_CHECK_MS) return realSetTimeout(handler, timeout, ...args);
+    sentChecks.push(() => handler(...args));
+    return realSetTimeout(() => {}, 0).unref();
+  },
+});
+
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
@@ -588,6 +601,56 @@ try {
   const shown = await logged("show Proactivity", searchStart + settings.length);
   assert.ok(shown.success);
   assert.equal(JSON.parse(shown.text).status, "shown");
+  const placeStart = toolLogs().length;
+  const serverUpdateQueries = [
+    "update server",
+    "update this server now",
+    "server version",
+    "outdated server",
+    "upgrade hosted server",
+    "install server update",
+    "update the VPS",
+    "new version of the server",
+    "update OpenBot version",
+    "update OpenBot app version",
+    "update OpenBot version new models",
+  ];
+  const appUpdateQuery = "install updates automatically";
+  const providerUpdateQuery = "update Claude on the server";
+  await runCauseEffect(
+    agents.sendMessage(
+      {
+        agentId: agent.id,
+        text: `${CALL_MARK} ${[...serverUpdateQueries, appUpdateQuery, providerUpdateQuery]
+          .map((setting) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting })}ARGS>>`)
+          .join(" ")}`,
+      },
+      PERSON,
+    ),
+  );
+  for (const [index, query] of serverUpdateQueries.entries()) {
+    const match = await logged(query, placeStart + index);
+    assert.ok(match.success, query);
+    const result = JSON.parse(match.text);
+    assert.ok(
+      result.serverPlaces?.some((place: { title: string }) => place.title === "Updates"),
+      query,
+    );
+    assert.equal(result.appNames.computer.Updates.pl, translateFor("pl")("server.settings.updatesTitle"), query);
+  }
+  pass("Questions about the version of a server find Server settings > Updates and its translated names", true);
+  const appUpdate = JSON.parse((await logged(appUpdateQuery, placeStart + serverUpdateQueries.length)).text);
+  pass(
+    "A question about app updates still finds the app setting and no server place",
+    appUpdate.matches[0]?.id === "updates.auto-install" && appUpdate.serverPlaces === undefined,
+  );
+  const providerUpdate = JSON.parse(
+    (await logged(providerUpdateQuery, placeStart + serverUpdateQueries.length + 1)).text,
+  );
+  pass(
+    "A question about a provider on a server still finds Providers",
+    providerUpdate.serverPlaces.some((place: { title: string }) => place.title === "Providers"),
+  );
   const updated = await runCauseEffect(agents.readConversationFor(agent.id, PERSON.id));
   const cards = updated.messages.filter((message) => settingLinkEvent(message)?.settingId === "proactivity.enabled");
   pass("The localized names of Proactivity and Follow-ups find one setting and show one card", cards.length === 1);
@@ -761,6 +824,69 @@ try {
     "After a reopen, the older card of the same issue also goes back to Sent",
     cards9002.length === 2 && cards9002.every((card) => readFeedbackCardText(card.text).outcome === null),
   );
+  await idle();
+
+  const sendReport = async (issue: number, title: string) => {
+    nextIssue = issue;
+    const index = toolLogs().length;
+    const card = await nextCard(`the report ${issue}`, () => say(callText(title)));
+    sentChecks.length = 0;
+    await runCauseEffect(agents.respondToApproval({ requestId: card.requestId, decision: "accept" }));
+    await logged(`report ${issue}`, index);
+    await idle();
+    return waitFor(`the check of report ${issue}`, () => sentChecks[0]);
+  };
+  const checksOf = (issue: number) => checkedIssues.filter((number) => number === issue).length;
+  const visit = async (afterMs = 0) => {
+    Date.now = () => realNow() + afterMs;
+    try {
+      await runCauseEffect(
+        agents.readConversationPageFor(agent.id, PERSON.id, { type: "latest" }, 20, undefined, "chat"),
+      );
+      await new Promise((done) => setImmediate(done));
+    } finally {
+      Date.now = realNow;
+    }
+  };
+  const outcomeOf = (issue: number) => {
+    const card = database
+      .readConversation(agent.id, original.threadId)
+      .messages.find((message) => feedbackSentIssue(message)?.number === issue);
+    return card ? readFeedbackCardText(card.text).outcome : null;
+  };
+  const original77 = { kind: "known", original: 77 } as const;
+
+  statuses.set(9003, { kind: "open" });
+  const checkSent = await sendReport(9003, "A duplicate that closes at once");
+  await visit();
+  await waitFor("the first visit to check the new report", () => checksOf(9003) === 1);
+  statuses.set(9003, original77);
+  checkSent();
+  await waitFor("the card to change with no visit", () => isDeepStrictEqual(outcomeOf(9003), original77));
+  pass("The card of a new report changes with no visit, also after a visit saw it open", checksOf(9003) === 2);
+
+  statuses.set(9004, { kind: "open" });
+  await sendReport(9004, "A duplicate that closes later");
+  await visit();
+  await waitFor("the first visit to check report 9004", () => checksOf(9004) === 1);
+  statuses.set(9004, original77);
+  await visit(60_000);
+  pass("Visits in the next two minutes share one check", checksOf(9004) === 1);
+  await visit(3 * 60_000);
+  await waitFor("a later visit to change the card", () => isDeepStrictEqual(outcomeOf(9004), original77));
+  pass("A visit after two minutes checks a new open report again", checksOf(9004) === 2);
+
+  statuses.set(9005, { kind: "open" });
+  const checkDeleted = await sendReport(9005, "A report in a chat that the user deletes");
+  await visit(2 * 3600_000);
+  await waitFor("the visit to check report 9005", () => checksOf(9005) === 1);
+  await visit(3 * 3600_000);
+  pass("An open report older than one hour keeps the six-hour limit", checksOf(9005) === 1);
+  await runCauseEffect(agents.deleteAgentHistory(agent.id));
+  checkDeleted();
+  await say("Hello after the deletion.");
+  await idle();
+  pass("The check of a deleted card does nothing", outcomeOf(9005) === null && checksOf(9005) === 1);
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

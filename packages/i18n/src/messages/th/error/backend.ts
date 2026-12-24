@@ -58,6 +58,9 @@ export const messages = {
   "error.backend.browserSignInSitePrompt":
     "เว็บไซต์นี้ขอชื่อผู้ใช้และรหัสผ่านของตัวเอง OpenBot ส่งการลงชื่อเข้าใช้แบบนี้จากคอมพิวเตอร์เครื่องนี้ไม่ได้",
   "error.backend.browserStopUnsupported": "โฮสต์ระยะไกลนี้หยุดการโหลดหน้าไม่ได้",
+  "error.backend.browserSiteDataUnsupported": "โฮสต์ระยะไกลนี้ล้างข้อมูลเว็บไซต์ไม่ได้",
+  "error.backend.browserSiteDataUnavailable": "แท็บนี้ไม่ได้แสดงเว็บไซต์ จึงไม่มีข้อมูลเว็บไซต์ให้ล้าง",
+  "error.backend.browserSiteDataMoved": "แท็บนี้แสดงเว็บไซต์อื่นแล้ว จึงไม่มีการล้างข้อมูล เปิดเมนูของแท็บอีกครั้ง",
   "error.backend.browserLocationFailed": "ไม่สามารถตั้งตำแหน่งสำหรับหน้านี้ได้",
   "error.backend.browserPermissionsUnsupported": "โฮสต์ระยะไกลนี้ตอบคำขอตำแหน่งไม่ได้",
   "error.backend.browserLocationRequired": "ส่งตำแหน่งของอุปกรณ์เพื่ออนุญาตคำขอ",
@@ -76,6 +79,10 @@ export const messages = {
   "error.backend.contextCompactionRetrying":
     "ผู้ให้บริการบีบอัดแชทนี้ไม่สำเร็จและกำลังลองอีกครั้ง ข้อความใหม่ในแชทนี้จะรอจนกว่าการบีบอัดจะเสร็จ หากไม่เสร็จในเร็ว ๆ นี้ OpenBot จะหยุดและส่งข้อความของคุณ",
   "error.backend.contextCompactionFailed": "การบีบอัดแชทนี้ล้มเหลว แชทไม่มีการเปลี่ยนแปลง ข้อความที่รออยู่จะส่งถึงเอเจนต์ทันที",
+  "error.backend.contextCompactionRefused":
+    "{provider} ปฏิเสธการบีบอัดแชทนี้ แชทไม่มีการเปลี่ยนแปลง ข้อความที่รออยู่จะส่งถึงเอเจนต์ทันที เลือก บีบอัดตอนนี้ เพื่อลองอีกครั้ง หรือเริ่มแชทใหม่",
+  "error.backend.contextCompactionRefusedStopped":
+    "{provider} ปฏิเสธการบีบอัดแชทนี้ การบีบอัดแชทนี้ล้มเหลวสองครั้งติดกัน OpenBot จึงหยุดบีบอัดอัตโนมัติ เลือก บีบอัดตอนนี้ เพื่อลองอีกครั้ง หรือเริ่มแชทใหม่",
   "error.backend.contextCompactionTimedOut":
     "การบีบอัดแชทนี้หมดเวลา OpenBot จึงหยุดการบีบอัด แชทไม่มีการเปลี่ยนแปลง ข้อความที่รออยู่จะส่งถึงเอเจนต์ทันที",
   "error.backend.providerModelAtCapacity":
@@ -107,6 +114,10 @@ export const messages = {
   "error.backend.channelCompactNoSession": "สมาชิกของช่องนี้ยังไม่มีบทสนทนาให้บีบอัด บีบอัดหลังจากสมาชิกตอบในช่องแล้ว",
   "error.backend.channelCompactNotSupported": "ไม่มีสมาชิกในช่องนี้ที่บีบอัดตามคำขอได้ สมาชิกที่รองรับจะบีบอัดบริบทอัตโนมัติเมื่อใกล้เต็ม",
   "error.backend.channelCompactProviderUnavailable": "ผู้ให้บริการของสมาชิกช่องไม่ทำงานในขณะนี้ รีเฟรชผู้ให้บริการ แล้วบีบอัดช่องอีกครั้ง",
+  "error.backend.channelCompactSessionUnavailable": "สมาชิกเปิดการสนทนาในช่องเพื่อบีบอัดไม่ได้ ส่งข้อความในช่อง แล้วบีบอัดอีกครั้ง",
+  "error.backend.channelCompactStartFailed": "ผู้ให้บริการของสมาชิกในช่องไม่ได้เริ่มการบีบอัด บีบอัดช่องอีกครั้งภายหลัง หรือเริ่มการสนทนาใหม่",
+  "error.backend.channelMemberCompactNotStarted":
+    "เอเจนต์นี้บีบอัดการสนทนาในช่องของตนไม่ได้ สมาชิกคนอื่นในช่องบีบอัดของตนแล้ว บีบอัดช่องอีกครั้งภายหลัง",
   "error.backend.channelArchived": "กู้คืนช่องนี้ก่อนส่งข้อความหรือเปลี่ยนงาน",
   "error.backend.channelArchiveRunning": "หยุดงานที่กำลังทำในช่องนี้ แล้วลบ",
   "error.backend.channelReferenceUnavailable": "ข้อความในช่องที่อ้างถึงไม่พร้อมใช้งาน",
@@ -161,6 +172,7 @@ export const messages = {
   "error.backend.routineProviderFailures":
     "คำขอไปยังผู้ให้บริการล้มเหลวในการเรียกใช้ “{name}” ตามกำหนดเวลา 3 ครั้งล่าสุด กำหนดเวลายังทำงานอยู่ ตรวจสอบประวัติการเรียกใช้และโมเดลของเอเจนต์",
   "error.backend.routineRunFailedNoReason": "การรันหยุดพร้อมข้อผิดพลาด แต่ไม่มีเหตุผลแจ้งมา เปิดการรันเพื่อดูว่าเอเจนต์ทำอะไรไปบ้าง",
+  "error.backend.routineRunNotStarted": "OpenBot เปิดโฟลเดอร์ของเอเจนต์ไม่ได้ จึงไม่ได้เริ่มการรันนี้",
   "error.backend.turnNotStarted": "ผู้ให้บริการไม่ได้เริ่มรอบนี้",
   "error.backend.turnStartUnconfirmed":
     "{provider} ไม่ได้ยืนยันภายในเวลาที่กำหนดว่าเริ่มข้อความนี้แล้ว OpenBot จะไม่ส่งซ้ำ เพื่อไม่ให้งานรันสองครั้ง OpenBot จะรอให้เอเจนต์เริ่มนานสูงสุด 5 นาที",
@@ -219,6 +231,9 @@ export const messages = {
   "error.backend.videoGenerationFailed": "สร้างวิดีโอไม่สำเร็จ",
   "error.backend.videoGenerationNoVideo": "การสร้างวิดีโอไม่ได้ส่งวิดีโอกลับมา",
   "error.backend.videoGenerationInterrupted": "การสร้างวิดีโอถูกขัดจังหวะ",
+  "error.backend.imageGenerationNoReason": "ผู้ให้บริการไม่ได้สร้างรูปภาพและไม่ได้บอกเหตุผล ลองอีกครั้ง",
+  "error.backend.imageGenerationNoImage": "การสร้างรูปภาพไม่ได้ส่งรูปภาพกลับมา",
+  "error.backend.imageGenerationInterrupted": "การสร้างรูปภาพถูกขัดจังหวะ",
   "error.backend.grokVideoNoQuota": "บัญชี Grok ของคุณสร้างวิดีโอไม่ได้ ให้สร้างวิดีโอด้วยเครดิตแทน",
   "error.backend.attachmentNotRegularFile": "แนบได้เฉพาะไฟล์ทั่วไปเท่านั้น: {name}",
   "error.backend.attachmentCopyFailed": "OpenBot ไม่สามารถคัดลอก {name} ได้",
@@ -279,6 +294,8 @@ export const messages = {
   "error.backend.messagePinNotFound": "ข้อความที่จะปักหมุดไม่อยู่ในแชทนี้",
   "error.backend.messagePinLimit": "แชทนี้มีข้อความที่ปักหมุดไว้ 50 รายการ เลิกปักหมุดหนึ่งรายการก่อนปักหมุดรายการอื่น",
   "error.backend.routineFlowHandoffFailed": "งานประจำส่งต่องานให้เอเจนต์นี้ไม่ได้",
+  "error.backend.routineFlowNoReport": "เอเจนต์ก่อนหน้านี้จบงานโดยไม่มีรายงาน เอเจนต์นี้จึงไม่ได้เริ่มทำงาน",
+  "error.backend.routineFlowEarlierAgentEnded": "เอเจนต์ก่อนหน้านี้ทำงานไม่เสร็จ เอเจนต์นี้จึงไม่ได้เริ่มทำงาน",
   "error.backend.mcpServerLimit": "OpenBot เก็บเซิร์ฟเวอร์ MCP ได้สูงสุด {limit} รายการ",
   "error.backend.mcpServerNameTaken": "มีเซิร์ฟเวอร์ MCP ชื่อ {name} อยู่แล้ว",
   "error.backend.mcpServerInvalid": "OpenBot ไม่สามารถบันทึกการกำหนดค่าเซิร์ฟเวอร์ MCP นี้ได้",
@@ -302,7 +319,9 @@ export const messages = {
   "error.backend.googleAppsLimitReached":
     "{service} หยุดแล้ว: เซิร์ฟเวอร์นี้ใช้ขีดจำกัดเครดิตรายเดือนสำหรับแอป Google ครบแล้ว เจ้าของหรือผู้ดูแลระบบเปลี่ยนขีดจำกัดได้ที่ การตั้งค่าเซิร์ฟเวอร์ > แอป Google",
   "error.backend.googleAppsNoCredits":
-    "{service} หยุดแล้ว: เซิร์ฟเวอร์นี้ใช้การเรียกแอป Google ฟรีของเดือนนี้ครบแล้ว และมีเครดิตไม่พอสำหรับการเรียกเพิ่ม การเรียกฟรีใหม่จะเริ่มเดือนหน้า เจ้าของหรือผู้ดูแลระบบซื้อเครดิตได้ที่ การตั้งค่าเซิร์ฟเวอร์ > แอป Google",
+    "{service} หยุดแล้ว: เซิร์ฟเวอร์นี้มีเครดิตไม่พอสำหรับการเรียกแอป Google เพิ่ม เจ้าของหรือผู้ดูแลระบบซื้อเครดิตได้ที่ การตั้งค่าเซิร์ฟเวอร์ > แอป Google",
+  "error.backend.googleAppsBuyOnComputer":
+    "{service} หยุดแล้ว: เซิร์ฟเวอร์นี้ใช้การเรียกแอป Google ฟรีของเดือนนี้ครบแล้ว และมีเครดิตไม่พอสำหรับการเรียกเพิ่ม การเรียกฟรีใหม่จะเริ่มเดือนหน้า บนคอมพิวเตอร์ เจ้าของหรือผู้ดูแลระบบซื้อเครดิตได้ที่ การตั้งค่าเซิร์ฟเวอร์ > แอป Google",
   "error.backend.googleAppsCreditsUnavailable": "ตอนนี้ OpenBot รับเครดิตสำหรับการเรียก {service} ไม่ได้ โปรดลองอีกครั้งภายหลัง",
   "error.backend.googleAppsMonthlyLimit": "เซิร์ฟเวอร์นี้ไม่มีการเรียกแอป Google แบบชำระเงินเหลือในเดือนนี้ เพิ่มเครดิต แล้วลองอีกครั้ง",
   "error.backend.googleCalendarWithheld":
@@ -316,6 +335,8 @@ export const messages = {
     "OpenBot ไม่พบ Paper โปรดติดตั้ง Paper Desktop บนคอมพิวเตอร์ที่ใช้ OpenBot จากนั้นเปิด Paper Desktop เปิดไฟล์ แล้วเชื่อมต่ออีกครั้ง หรือเชื่อมต่อแอป Paper Cloud ซึ่งใช้งานได้โดยไม่ต้องมี Paper Desktop",
   "error.backend.mcpProviderLimit":
     "เอเจนต์นี้ใช้เซิร์ฟเวอร์ MCP ได้จำนวนจำกัด หากต้องการใช้เซิร์ฟเวอร์นี้ ให้ปิดเซิร์ฟเวอร์ MCP ที่เอเจนต์ไม่ต้องใช้",
+  "error.backend.mcpWorkingDirectoryConfined":
+    "เอเจนต์ที่ใช้ “เฉพาะเวิร์กสเปซ” เริ่มเซิร์ฟเวอร์ MCP ในไดเรกทอรีทำงานไม่ได้ ล้างไดเรกทอรีทำงานของเซิร์ฟเวอร์ หรือเลือก “เข้าถึงเต็มรูปแบบ” ในการตั้งค่าเอเจนต์",
   "error.backend.mcpRegistrationRefused":
     "เซิร์ฟเวอร์ลงชื่อเข้าใช้ยังไม่ยอมรับ OpenBot เป็นแอป สาเหตุไม่ได้อยู่ที่บัญชีของคุณ ใช้วิธีเชื่อมต่ออื่น เช่น เซิร์ฟเวอร์ MCP ในเครื่อง",
   "error.backend.mcpRegistrationUnavailable":
@@ -409,6 +430,8 @@ export const messages = {
     "ไม่มีเซิร์ฟเวอร์ตอบที่ {address} บนคอมพิวเตอร์เครื่องนี้ เริ่มเซิร์ฟเวอร์ หรือเปิดในแอปที่รันเซิร์ฟเวอร์ แล้วลองอีกครั้ง",
   "error.backend.mcpServerBlocked":
     "คอมพิวเตอร์เครื่องนี้บล็อกการเชื่อมต่อกับเซิร์ฟเวอร์ ตรวจสอบไฟร์วอลล์หรือซอฟต์แวร์ความปลอดภัย แล้วลองอีกครั้ง",
+  "error.backend.mcpServerCookieCheck":
+    "เซิร์ฟเวอร์นี้ต้องการการตรวจสอบเบราว์เซอร์ที่ตั้งค่าคุกกี้ OpenBot เก็บคุกกี้นี้ไว้ไม่ได้ จึงเชื่อมต่อไม่ได้ ขอให้เจ้าของเซิร์ฟเวอร์ปิดการตรวจสอบนี้สำหรับที่อยู่นี้ หรือใช้ที่อยู่อื่น",
   "error.backend.mcpServerIncompatible":
     "มีบางอย่างตอบที่ที่อยู่นี้ แต่ไม่ได้ตอบเป็นเซิร์ฟเวอร์ MCP ผ่าน Streamable HTTP ตรวจสอบ URL และอัปเดตแอปที่รันเซิร์ฟเวอร์",
   "error.backend.mcpServerKeyNotAccepted": "เซิร์ฟเวอร์ไม่ยอมรับคีย์ API ตรวจสอบคีย์ แล้วลองอีกครั้ง",
@@ -571,6 +594,7 @@ export const messages = {
   "error.backend.mcpSignInAppNoServer": "บันทึกเซิร์ฟเวอร์ MCP นี้เป็นเซิร์ฟเวอร์แบบ URL ก่อนเพิ่มแอปลงชื่อเข้าใช้",
   "error.backend.mcpSignInAppUnavailable": "คอมพิวเตอร์เครื่องนี้เก็บแอปลงชื่อเข้าใช้ไม่ได้",
   "error.backend.taskMoveRefused": "เฉพาะข้อความที่คุณส่งถึงเอเจนต์นี้เพียงรายเดียวเท่านั้นที่รันเป็นงานได้",
+  "error.backend.archiveThreadsInUse": "เธรดเหล่านี้กำลังถูกใช้งานอีกครั้ง จึงยังเปิดอยู่",
   "error.backend.taskNotFound": "งานนี้ไม่พร้อมใช้งาน",
   "error.backend.taskClosed": "งานนี้ปิดแล้ว เปิดอีกครั้งเพื่อส่งข้อความ",
   "error.backend.taskStillRunning": "งานนี้ยังทำงานอยู่ รอจนกว่าจะหยุด แล้วปิด",

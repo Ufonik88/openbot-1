@@ -18,6 +18,13 @@ same as on the web view path, so hosts need no change.
 bytes that wait. `countQueuedBytes` (`apps/mobile/src/features/workspace/model/channel-send-queue.ts`)
 counts the waiting bytes instead, so an upload pauses at 4 MB. Without it, WebRTC closes the channel
 when more than 16 MB waits. Check it when you update `react-native-webrtc`.
+`react-native-webrtc` gives each received packet to JavaScript as base64 text and decodes it there, which
+blocks the JavaScript thread for about 2.4 ms for each 60 KB of a download. `keepFilePacketsAsText`
+(`apps/mobile/src/features/workspace/model/file-packets.ts`) keeps the packets of the `files` channel as
+text, and `readFileChunkText` (`packages/team-client/src/webrtc-packet-text.ts`) reads only their
+header. The text of the file part goes to the native file writer, because the 63 header bytes and the
+60 KB parts of the host end on a base64 boundary. A packet with another shape uses the usual decode.
+Run `bun scripts/mobile-native-team-transport-e2e.ts --files` when you update `react-native-webrtc`.
 The web view path stays as the fallback: an Expo DOM component owns the browser `RTCPeerConnection`
 inside a hidden WebView and passes only serializable, validated commands and events to the native
 React UI. The app uses it in Expo Go (no native WebRTC module), when the account service turns on the
@@ -258,6 +265,32 @@ reconnect cannot leave an invisible gap. Older-page responses do not advance the
 The in-memory conversation store notifies subscribers per agent and combines streamed text once
 per animation frame. Windows above 50 messages are released when their last subscriber leaves;
 the complete history remains in the host database. Connection recovery prioritizes observed chats.
+After recovery, the phone also reads the newest page of saved chats that changed
+(`apps/mobile/src/features/workspace/model/chat-warm-up.ts`): unread chats first, one at a time, at most 12
+on Wi-Fi and 6 on mobile data. While a chat is open, it waits up to 3 seconds before each one. Low power mode stops this.
+
+The list gets its final position before the screen draws it: the rows are measured in the same JavaScript
+step that creates the list. So a chat never opens hidden, and nothing fades in. The patch of
+`@legendapp/list` does this (`placesBeforeDrawing`). `use-list-placement.ts` creates the list again when all
+rows are replaced or when the chat goes to another message, and `chat-list-stage.tsx` shows the old rows
+until the new list is ready. This includes a first unread message that is known only after the first drawing,
+if the reader did not move the list and the new rows do not show that message. A flexible space above the first row (`startSpace`) takes size changes of rows
+above the viewport, because a native scroll correction can show one wrong frame. The space goes away when
+the reader comes near the first row. A scroll without a finger, such as a tap on the iPhone status bar, stops
+at the first row. On Android the first drawing uses scroll offset 0, because Android
+applies a scroll offset before the new layout. A size change of one pixel or less is ignored: it comes from
+the rounding to whole pixels, and with `startSpace` it would start a new layout on every frame.
+
+A thread screen reserves the line for older messages from the start when the first answer of the host is
+full (`CONVERSATION_SNAPSHOT_MESSAGE_LIMIT`), and shows the messages when the thread list is also there, because the
+branch line comes from that list. So neither line appears later and moves the thread. It takes the first unread message from the
+unread list of all threads, so an unread thread is drawn at that message from the start. Its own read state can be
+old until the host answers.
+
+The list measures its footer in the same step in which its content changes (`reportFooterSize`), and the
+activity row takes its space together with the sent message and shows 1-2 frames later. So the blank space under the message is calculated one time, and the scroll to it
+has the correct end. A waiting message has its creation time, so the day line above it does not appear later.
+
 Mobile chat keeps viewport and composer measurements in its motion controller. The last user
 message is the list's `anchoredEndSpace` anchor: the list adds a blank-space inset under it, and
 streamed replies consume that inset without autoscrolling. Initial history positioning and the
@@ -979,6 +1012,15 @@ the list again; the desktop main process adds the list to the snapshot that it f
 `src/main/team-api/route-agent-usage-limit.ts` owns them. Without the capability a client does not show
 the usage-limit card for that host. Only an owner or admin sees "Next time, switch without asking" on
 the card, because the backup models use `agent-backup-models-v1`.
+
+The optional `agent-pool-room-v1` capability (protocol 10) adds `agentsWithPoolRoom` to the
+`agent-usage-limit-v1` list: the visible agents whose next message the account pool can run on an
+account that is not spent. An agent that is already on such an account is also in the list, because a
+member's agent list carries no account and the client then checks the provider's own sign-in. The host
+sends the field only to a peer that declares the capability. The desktop, the joined desktop and the web
+client show no "Usage limit reached" and no "Using credits" banner above the message field for these
+agents. Without the field the banner shows as before. The host sends the released `runtime-snapshot`
+event when the list changes.
 
 The optional `agent-setup-guide-v1` capability adds the read-only field `setupGuide: true`
 to the OpenBot agent from desktop setup. Protocol 10 clients get it on the agent list,

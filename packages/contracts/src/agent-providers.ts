@@ -1,6 +1,6 @@
 import type { AgentModelId } from "./ipc-agent-identity";
 import type { AgentInstructionFileName } from "./ipc-agent-instructions";
-import type { AccountUsageLimit, AgentAuthState } from "./ipc-agent-status";
+import type { AccountUsageGroup, AccountUsageLimit, AgentAuthState } from "./ipc-agent-status";
 import type { ExternalDestination } from "./ipc-app-auth";
 import { decodedModelId } from "./model-id-encoding";
 import { isOneOf, isString } from "./runtime-values";
@@ -382,9 +382,9 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
   },
   muse: {
     id: "muse",
-    displayName: "Muse",
-    cliName: "Muse CLI",
-    onboardingDescription: "Included with OpenBot",
+    displayName: "Muse Code",
+    cliName: "Muse Code CLI",
+    onboardingDescription: "Muse Code plan or Meta API key",
     signInMessage: "Sign in to Muse on the host computer to continue.",
     installGuideLink: null,
     defaultModel: "",
@@ -523,6 +523,12 @@ const AGENT_PROVIDER_DESCRIPTOR_TABLE = {
 export const AGENT_PROVIDER_DESCRIPTORS: readonly AgentProviderDescriptor[] = AGENT_PROVIDERS.map(
   (provider) => AGENT_PROVIDER_DESCRIPTOR_TABLE[provider],
 );
+
+const SPEND_REPORTING_PROVIDERS = ["mistral", "deepseek", "openrouter"] as const satisfies readonly AgentProviderId[];
+
+export function showsAccountUsage(provider: AgentProviderId): boolean {
+  return agentProviderDescriptor(provider).reportsUsage || isOneOf(SPEND_REPORTING_PROVIDERS, provider);
+}
 
 export function agentProviderDescriptor(provider: AgentProviderId): AgentProviderDescriptor {
   return AGENT_PROVIDER_DESCRIPTOR_TABLE[provider];
@@ -725,14 +731,21 @@ export function accountUsageCoversModel(provider: AgentProviderId, model: string
   return true;
 }
 
-export function accountUsageHasReading(limit: Pick<AccountUsageLimit, "primary" | "secondary" | "groups">): boolean {
-  return Boolean(limit.primary || limit.secondary || limit.groups?.some((group) => group.primary || group.secondary));
+export function accountUsageHasReading(
+  limit: Pick<AccountUsageLimit, "primary" | "secondary" | "groups" | "money">,
+): boolean {
+  return Boolean(
+    limit.primary ||
+      limit.secondary ||
+      limit.money?.length ||
+      limit.groups?.some((group) => group.primary || group.secondary),
+  );
 }
 
 export function usageQuotaForModel(
   limit: AccountUsageLimit,
   model: string | null | undefined,
-): Pick<AccountUsageLimit, "primary" | "secondary"> | undefined {
+): AccountUsageLimit | AccountUsageGroup | undefined {
   return model && limit.groups?.some((group) => group.models.length > 0)
     ? usageGroupForModel(limit.groups, model)
     : limit;
