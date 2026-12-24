@@ -205,6 +205,11 @@ export const messages = {
   "error.provider.cliTimedOutRefresh":
     "{provider} süresi içinde yanıt vermedi. Bilgisayar yoğun olabilir. Yeniden denemek için sağlayıcıları yenileyin.",
   "error.provider.stoppedBeforeStart": "{provider}, bu mesaj başlamadan önce durdu. Mesajı yeniden gönderin.",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} hazır değildi, bu yüzden bu mesaj başlamadı. Biraz bekleyin, sonra mesajı yeniden gönderin.",
+  "error.provider.taskStartFailed":
+    "{provider} bu görevi başlatamadı. Tekrar deneyin veya Sağlayıcılar bölümünde {provider} öğesini yeniden başlatın.",
+  "error.provider.taskTurnEnded": "{provider} bu görevi bitirmeden durdu. Tekrar deneyin.",
   "error.provider.sessionStartTimedOut":
     "{provider} yeni bir sohbeti zamanında açamadı, bu yüzden bu mesaj başlamadı. OpenBot'u çalıştıran bilgisayarda Sağlayıcılar sayfasını açın, {provider} öğesini seçin ve Yeniden başlat'a tıklayın. Sonra tekrar deneyin.",
   "error.provider.sessionResumeTimedOut":
@@ -254,8 +259,10 @@ export const messages = {
   "error.provider.noMainlandChinaSignIn": "{provider} için Çin anakarası oturum açma yok.",
   "error.provider.cliNewVersionNotStarted": "Yeni sürüm başlamadı.",
   "error.provider.cliBusyReconnect": "{provider} CLI bir tur üzerinde çalışıyor. Bitmesini bekleyip yeniden bağlanın.",
-  "error.provider.cliBusySignOut":
-    "{provider} CLI bir tur üzerinde çalışıyor. Bitmesini bekleyin, sonra bağlantıyı kesin.",
+  "error.provider.signOutBusyAgents":
+    "Bu ajanlar hâlâ {provider} kullanıyor: {agents}. Çalışmalarını durdurun veya bitmesini bekleyin, sonra bağlantıyı kesin. Bir ajan kullandığı sağlayıcının bağlantısını kesemez.",
+  "error.provider.signOutBusyBackground":
+    "OpenBot hâlâ arka plan işi için {provider} kullanıyor. Biraz bekleyin, sonra bağlantıyı kesin.",
   "error.provider.opencodeCredentialsRejected":
     "Model sağlayıcısı API anahtarını reddetti. Ayarlar'da OpenCode anahtarını veya `opencode auth login` ile sağlayıcının anahtarını düzeltin. Ardından tekrar deneyin ya da başka bir model seçin.\n{detail}",
   "error.provider.opencodeAuthRequired":
@@ -317,10 +324,22 @@ export const messages = {
     "Model sunucusunun belleği bu sohbet için yetmedi. Yeni bir sohbet başlatın ya da modeli daha küçük bir bağlam uzunluğuyla yükleyin ve OpenBot'taki sağlayıcı ayarlarına aynı pencereyi girin.",
   "error.provider.opencodeContextTooSmall":
     "Bu sohbet modelin bağlam penceresine sığmıyor. Ollama veya LM Studio'da modeli daha büyük bir bağlam uzunluğuyla yükleyin ve OpenBot'taki sağlayıcı ayarlarına aynı pencereyi girin. Ya da daha büyük bir model seçin.",
+  "error.provider.customEndpointContextTooSmall":
+    "Bu sohbet modelin bağlam penceresine sığmıyor. Modelin gerçek bağlam penceresini OpenBot'taki sağlayıcı ayarlarına girin ya da daha büyük pencereli bir model seçin.",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "Model sağlayıcısının planı dakikada yalnızca {limit} token kabul ediyor. Bu mesaj, ajanın talimatlarını ve araçlarını da içerdiği için {requested} token gerektiriyor. Beklemek veya daha kısa bir mesaj bunu düzeltmez. Başka bir model ya da sağlayıcı hesabında daha büyük bir plan seçin.",
   "error.provider.opencodeFreeLimit":
     "Ücretsiz OpenCode modelleri kullanım sınırına ulaştı. Tüm ücretsiz modeller bu sınırı paylaşır. Devam etmek için OpenCode ayarlarına bir OpenCode Go anahtarı yapıştırın veya başka bir sağlayıcının modelini seçin.",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    one: "Ücretsiz OpenCode modelleri kullanım sınırına ulaştı. Tüm ücretsiz modeller bu sınırı paylaşır ve sınır bir hesaba bağlı değildir. Sınır yaklaşık {count} dakika sonra sıfırlanır. Şimdi devam etmek için OpenCode ayarlarına bir OpenCode Go anahtarı yapıştırın veya başka bir sağlayıcının modelini seçin.",
+    other:
+      "Ücretsiz OpenCode modelleri kullanım sınırına ulaştı. Tüm ücretsiz modeller bu sınırı paylaşır ve sınır bir hesaba bağlı değildir. Sınır yaklaşık {count} dakika sonra sıfırlanır. Şimdi devam etmek için OpenCode ayarlarına bir OpenCode Go anahtarı yapıştırın veya başka bir sağlayıcının modelini seçin.",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    one: "Ücretsiz OpenCode modelleri kullanım sınırına ulaştı. Tüm ücretsiz modeller bu sınırı paylaşır ve sınır bir hesaba bağlı değildir. Sınır yaklaşık {count} saat sonra sıfırlanır. Şimdi devam etmek için OpenCode ayarlarına bir OpenCode Go anahtarı yapıştırın veya başka bir sağlayıcının modelini seçin.",
+    other:
+      "Ücretsiz OpenCode modelleri kullanım sınırına ulaştı. Tüm ücretsiz modeller bu sınırı paylaşır ve sınır bir hesaba bağlı değildir. Sınır yaklaşık {count} saat sonra sıfırlanır. Şimdi devam etmek için OpenCode ayarlarına bir OpenCode Go anahtarı yapıştırın veya başka bir sağlayıcının modelini seçin.",
+  },
   "error.provider.opencodeProviderFailed":
     "Model sağlayıcısında kendi tarafında bir hata oluştu. Sebep sizin bağlantınız değil. Daha sonra tekrar deneyin veya başka bir model seçin.\n{detail}",
   "error.provider.opencodeModelUnavailable":
@@ -355,6 +374,8 @@ export const messages = {
     "{provider} seçtiğiniz çalışma alanını kabul etmedi. Yeniden oturum açın ve kişisel hesabınızı ya da başka bir çalışma alanını seçin.",
   "error.provider.codexThreadInUse":
     "Bu sohbet başka bir Codex uygulamasında açık; örneğin Codex masaüstü uygulaması, Codex CLI veya bir IDE uzantısı. Bir Codex sohbetine aynı anda yalnızca bir uygulama yazabilir. Sohbeti o uygulamada kapatın, sonra mesajınızı yeniden gönderin.",
+  "error.provider.codexManagedPolicyRefused":
+    "Kuruluşunun Codex ilkesi bu ajanın kullandığı erişime izin vermiyor. Yöneticinden ilkeyi değiştirmesini iste veya bu ajan için başka bir sağlayıcı seç.",
   "error.provider.realtimeLimitZero":
     "OpenBot'un gerçek zamanlı CPU sınırı 0 olduğu için Linux sağlayıcıyı durdurdu. Bu sınır sisteminizden geliyor. rtkit'i kurup başlatın (`rtkit-daemon`), `systemctl --user restart xdg-desktop-portal` komutunu çalıştırın, ardından OpenBot'u yeniden başlatın. rtkit eksikken yalnızca xdg-desktop-portal'ı yeniden başlatmak işe yaramaz.",
   "error.provider.cpuUnsupported":
@@ -365,6 +386,8 @@ export const messages = {
     "Bu sağlayıcı IPv6 gerektiriyor ve bu bilgisayarda IPv6 kapalı. IPv6’yı açın, sonra yeniden deneyin. WSL’de .wslconfig dosyasından ipv6.disable=1 satırını kaldırın ve wsl --shutdown komutunu çalıştırın.",
   "error.provider.windowsBlocked":
     "Akıllı Uygulama Denetimi gibi Windows güvenlik ayarları bu sağlayıcının başlamasını engelledi. Başka bir sağlayıcı kullanın.",
+  "error.provider.windowsBlockedStart":
+    "OpenBot'u çalıştıran bilgisayardaki Windows veya bir güvenlik programı, örneğin Akıllı Uygulama Denetimi ya da bir virüsten koruma programı, {provider} uygulamasının başlamasını engellemiş olabilir. Tekrar deneyin. Yine başarısız olursa başka bir sağlayıcı kullanın.",
   "error.provider.windowsBlockedUpdate":
     "Windows veya bu bilgisayardaki bir güvenlik programı, örneğin Akıllı Uygulama Denetimi ya da bir virüsten koruma programı, yeni {provider} sürümünün bir dosyasını engelledi. OpenBot geçerli sürümü kullanmaya devam ediyor.",
   "error.provider.opencodeDatabaseNewer":
@@ -555,6 +578,10 @@ export const messages = {
     "Claude, CLAUDE_CODE_OAUTH_TOKEN içindeki oturum açma belirtecini reddetti. Yeniden oturum açmak onun yerine geçmez. Değişkeni OpenBot'u çalıştıran bilgisayarın ortamında veya Claude Code ayarlarında kaldırın ya da değiştirin, sonra OpenBot'u yeniden başlatın.",
   "error.provider.claudeEnvTokenRefusedSetting":
     "Claude, Claude ayarlarının Ortam bölümündeki CLAUDE_CODE_OAUTH_TOKEN oturum açma belirtecini reddetti. Yeniden oturum açmak onun yerine geçmez. Değişkeni orada kaldırın ya da değiştirin, sonra mesajınızı yeniden gönderin.",
+  "error.provider.codexWorkspaceNoCredit":
+    "ChatGPT çalışma alanınızın kredisi bitti. Bunlar OpenBot kredisi değil, ChatGPT kredisidir. ChatGPT hesabınızda çalışma alanına kredi ekleyin veya aracının model menüsünden başka bir model seçin.",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "ChatGPT çalışma alanınızın kredisi bitti. Bunlar OpenBot kredisi değil, ChatGPT kredisidir. ChatGPT çalışma alanının sahibinden kredi eklemesini isteyin veya aracının model menüsünden başka bir model seçin.",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code, Claude planınız yerine geçerli olmayan bir Anthropic API anahtarı kullanıyor. Anahtarı Claude Code ayarlarından veya ortam değişkenlerinden kaldırın, ardından OpenBot'u yeniden başlatın.",
   "error.provider.claudeCustomEndpointBilling":
@@ -656,6 +683,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "Oturum açma tamamlanmadı: {reason}",
   "error.provider.acpSignInNetwork":
     "Oturum açma, sağlayıcının sunucusuna ulaşamadı. OpenBot'u çalıştıran bilgisayarın ağ bağlantısını ve DNS ayarlarını kontrol edip yeniden deneyin.",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor oturum açma sayfasını tarayıcınızda açamadı. Sayfayı OpenBot'tan açmak için “Kodla oturum aç”ı seçin veya bir Cursor API anahtarıyla bağlanın.",
+  "error.provider.cursorSignInUnfinished":
+    "Cursor oturum açma işlemi tamamlanmadı. Yeniden deneyin. Yine başarısız olursa bir VPN'in veya virüsten koruma programının bu bilgisayarda Cursor'ı engellemediğinden emin olun.",
   "error.provider.acpSignOutFailed": "Oturum kapatma tamamlanmadı.",
   "error.provider.acpSignOutFailedReason": "Oturum kapatma tamamlanmadı: {reason}",
   "error.provider.acpSignInMethodMissing":
@@ -716,6 +747,8 @@ export const messages = {
   "error.provider.customAgentCheckStopped": "Ajan yanıt vermeden durdu.",
   "error.provider.customAgentProtocolVersion": "Ajan ACP {version} sürümünü kullanıyor. OpenBot 1. sürümü kullanır.",
   "error.provider.customAgentCheckFailed": "Ajan, ACP ajanı gibi yanıt vermedi.",
+  "error.provider.customAgentRequestRefused":
+    "{agent}, OpenBot'un oturum isteğini kabul etmedi. {agent} uygulamasını güncelleyin veya Özel ajanlar bölümünde komutunu değiştirin.",
   "error.provider.customAgentRemoveBusy":
     "Bu özel ajanı kaldırmak için önce etkin turun ve kuyruğun bitmesini bekleyin.",
   "error.provider.customAgentNone": "Kayıtlı özel ajan yok.",
@@ -756,6 +789,10 @@ export const messages = {
     "Google, zaten listede olan ({account}) ancak yeniden oturum açılması gereken bir {provider} hesabıyla oturum açtı. Bu hesap için Tekrar oturum aç'ı seçin. Başka bir hesap eklemek için Kodla hesap ekle'yi seçin, ardından Google sayfasında hesabı seçin.",
   "error.provider.claudeAccountAlreadyAdded":
     "Bu Claude hesabı zaten bağlı. Başka bir Claude hesabı eklemek için tarayıcınızda Claude web sitesinden çıkış yapın, ardından hesabı yeniden ekleyin.",
+  "error.provider.codexWorkspaceAlreadyAdded":
+    "{provider} çalışma alanı “{workspace}” zaten bağlı. Başka bir çalışma alanı eklemek için Hesap ekle'ye yeniden tıklayın ve oturum açma sayfasında diğer çalışma alanını seçin. Sayfa bir çalışma alanı sormazsa önce tarayıcınızda chatgpt.com oturumunu kapatın.",
+  "error.provider.codexAccountAlreadyAdded":
+    "Bu {provider} hesabı zaten bağlı. Başka bir çalışma alanı eklemek için Hesap ekle'ye yeniden tıklayın ve oturum açma sayfasında diğer çalışma alanını seçin. Sayfa bir çalışma alanı sormazsa önce tarayıcınızda chatgpt.com oturumunu kapatın.",
   "error.provider.accountDefault": "İlk {provider} hesabı kaldırılamaz.",
   "error.provider.accountUsesKey":
     "Bu {provider} hesabı kayıtlı API anahtarını kullanır ve oturum açma içermez. Anahtarı Sunucu ayarları → Sağlayıcılar bölümünde değiştirin.",
@@ -801,6 +838,10 @@ export const messages = {
   "error.provider.acpSessionStale": "{provider} bu sohbetin en son sürümünü yükleyemedi. Mesajınızı yeniden gönderin.",
   "error.provider.acpModelNotOffered":
     "{provider} şu anda {model} modelini sunmuyor. Bu ajan için başka bir model seçip yeniden deneyin.",
+  "error.provider.acpModelNotFound":
+    "{provider}, {model} modelini bulamadı. Bu ajan için başka bir model seçip mesajınızı yeniden gönderin.\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} bu ajanın modelini bulamadı. Bu ajan için başka bir model seçip mesajınızı yeniden gönderin.\n{detail}",
   "error.provider.piStopped": "Pi çalışmıyor. Pi'yi bağlayıp tekrar deneyin.",
   "error.provider.piStartTimeout":
     "{provider} başlatılırken süre doldu. Tekrar denemek için {provider} sağlayıcısını yeniden başlatın.",
@@ -818,6 +859,8 @@ export const messages = {
     "OpenBot model sağlayıcısına bağlanamadı. OpenBot'u çalıştıran bilgisayarın ağ bağlantısını kontrol edin, ardından tekrar deneyin.\n{detail}",
   "error.provider.piToolInvalid": "Araç geçersiz bir sonuç döndürdü.",
   "error.provider.piSignIn": "Ana makinede Pi içinde /login komutunu kullanın. Oturum açma tamamlanınca Pi'yi kapatın.",
+  "error.provider.piSetup":
+    "Pi'nin henüz modeli yok. Sağlayıcılar'ı açın (sunucuda Sunucunun ayarları > Model sağlayıcıları), “Kendi sağlayıcınız” satırını açın, “Ekle”ye tıklayın ve “Çalıştığı yer” alanını Pi yapın. Sunucuda bunu bir sahip veya yönetici masaüstü ya da web uygulamasında yapar. Ana makinede Pi içinde /login komutunu da kullanabilirsiniz. Oturum açma tamamlanınca Pi'yi kapatın.",
   "error.provider.museBusy": "Muse Code oturumu meşgul.",
   "error.provider.museStopped": "Muse Code istemcisi çalışmıyor.",
   "error.provider.museUnexpectedProvider": "Muse Code beklenmeyen bir model sağlayıcısı döndürdü.",
@@ -833,6 +876,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "Muse Code bağlantısı başarısız oldu. Kayıtlı geçmişini kurtarmak için konuşmayı sürdürün.",
   "error.provider.museChatStopped": "Muse Code bu yanıt sırasında durdu. Mesajınızı yeniden gönderin.",
+  "error.provider.museSessionInUse":
+    "Muse Code bu sohbeti önceki bir başlatmadan hâlâ açık tutuyor, bu yüzden şu anda devam ettiremiyor. Bir dakika bekleyip mesajınızı yeniden gönderin. İşe yaramazsa bu agent'ın çalıştığı bilgisayarda OpenBot'u yeniden başlatın.",
   "error.provider.museUnknownSession": "Bilinmeyen Muse Code oturumu.",
   "error.provider.museInvalidToolResult": "Geçersiz OpenBot aracı sonucu.",
   "error.provider.museMcpRequired": "Muse Code oturum MCP sunucularını desteklemelidir.",

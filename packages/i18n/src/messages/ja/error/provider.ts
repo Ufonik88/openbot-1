@@ -215,6 +215,11 @@ export const messages = {
     "{provider} が時間内に応答しませんでした。コンピューターの負荷が高い可能性があります。プロバイダーを更新して再試行してください。",
   "error.provider.stoppedBeforeStart":
     "このメッセージが始まる前に {provider} が停止しました。メッセージをもう一度送信してください。",
+  "error.provider.acpNotReadyBeforeStart":
+    "{provider} の準備ができていなかったため、このメッセージは始まりませんでした。少し待ってから、メッセージをもう一度送信してください。",
+  "error.provider.taskStartFailed":
+    "{provider} がこのタスクを開始できませんでした。もう一度試すか、プロバイダーで {provider} を再起動してください。",
+  "error.provider.taskTurnEnded": "{provider} はこのタスクを終える前に停止しました。もう一度お試しください。",
   "error.provider.sessionStartTimedOut":
     "{provider} が時間内に新しいチャットを開けなかったため、このメッセージは開始されませんでした。OpenBot を実行しているコンピューターでプロバイダーを開き、{provider} を選択して再起動をクリックしてください。その後、もう一度お試しください。",
   "error.provider.sessionResumeTimedOut":
@@ -265,7 +270,10 @@ export const messages = {
   "error.provider.noMainlandChinaSignIn": "{provider} には中国本土向けのログインがありません。",
   "error.provider.cliNewVersionNotStarted": "新しいバージョンが起動しませんでした。",
   "error.provider.cliBusyReconnect": "{provider} CLI はターンを処理中です。終わるまで待ってから再接続してください。",
-  "error.provider.cliBusySignOut": "{provider} CLI はターンを処理中です。終わるまで待ってから切断してください。",
+  "error.provider.signOutBusyAgents":
+    "次のエージェントがまだ {provider} を使っています: {agents}。作業を停止するか終わるまで待ってから切断してください。エージェントは自分が使っているプロバイダーを切断できません。",
+  "error.provider.signOutBusyBackground":
+    "OpenBot はまだバックグラウンド作業で {provider} を使っています。少し待ってから切断してください。",
   "error.provider.opencodeCredentialsRejected":
     "モデルプロバイダーが API キーを拒否しました。設定で OpenCode のキーを修正するか、`opencode auth login` でプロバイダーのキーを修正してください。その後、もう一度お試しいただくか、別のモデルを選択してください。\n{detail}",
   "error.provider.opencodeAuthRequired":
@@ -328,10 +336,20 @@ export const messages = {
     "モデルサーバーのメモリーがこのチャットには足りません。新しいチャットを開始するか、より小さいコンテキスト長でモデルを読み込み、OpenBot のプロバイダー設定に同じウィンドウを入力してください。",
   "error.provider.opencodeContextTooSmall":
     "このチャットはモデルのコンテキストウィンドウに収まりません。Ollama または LM Studio で、より大きいコンテキスト長でモデルを読み込み、OpenBot のプロバイダー設定に同じウィンドウを入力してください。または、より大きいモデルを選んでください。",
+  "error.provider.customEndpointContextTooSmall":
+    "このチャットはモデルのコンテキストウィンドウに収まりません。OpenBot のプロバイダー設定にモデルの実際のコンテキストウィンドウを入力するか、より大きいウィンドウのモデルを選んでください。",
   "error.provider.opencodeTokensPerMinuteTooSmall":
     "モデルプロバイダーのプランでは 1 分あたり {limit} トークンまでしか受け付けません。このメッセージにはエージェントの指示とツールも含まれるため、{requested} トークンが必要です。待っても、メッセージを短くしても解決しません。別のモデルを選ぶか、プロバイダーのアカウントでより大きなプランを選んでください。",
   "error.provider.opencodeFreeLimit":
     "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有されます。続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  "error.provider.opencodeFreeLimitResetMinutes": {
+    other:
+      "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有され、アカウントには紐づいていません。約 {count} 分後にリセットされます。今すぐ続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  },
+  "error.provider.opencodeFreeLimitResetHours": {
+    other:
+      "OpenCode の無料モデルが使用量の上限に達しました。この上限はすべての無料モデルで共有され、アカウントには紐づいていません。約 {count} 時間後にリセットされます。今すぐ続けるには、OpenCode の設定に OpenCode Go のキーを貼り付けるか、別のプロバイダーのモデルを選択してください。",
+  },
   "error.provider.opencodeProviderFailed":
     "モデルプロバイダー側で障害が発生しました。お使いの接続は原因ではありません。後でもう一度試すか、別のモデルを選んでください。\n{detail}",
   "error.provider.opencodeModelUnavailable":
@@ -366,6 +384,8 @@ export const messages = {
     "{provider} は選択したワークスペースを受け付けませんでした。もう一度サインインして、個人アカウントか別のワークスペースを選んでください。",
   "error.provider.codexThreadInUse":
     "別の Codex アプリ (Codex デスクトップアプリ、Codex CLI、IDE 拡張機能など) がこのチャットを開いています。Codex のチャットに書き込めるアプリは一度に 1 つだけです。そのアプリでチャットを閉じてから、メッセージをもう一度送信してください。",
+  "error.provider.codexManagedPolicyRefused":
+    "組織の Codex ポリシーでは、このエージェントが使うアクセスが許可されていません。管理者にポリシーの変更を依頼するか、このエージェントに別のプロバイダーを選んでください。",
   "error.provider.realtimeLimitZero":
     "OpenBot のリアルタイム CPU 制限が 0 のため、Linux がプロバイダーを停止しました。この制限はシステムから来ています。rtkit をインストールして起動し (`rtkit-daemon`)、`systemctl --user restart xdg-desktop-portal` を実行してから OpenBot を再起動してください。rtkit がない間は、xdg-desktop-portal を再起動するだけでは解決しません。",
   "error.provider.cpuUnsupported":
@@ -376,6 +396,8 @@ export const messages = {
     "このプロバイダーには IPv6 が必要ですが、このコンピューターでは IPv6 がオフになっています。IPv6 をオンにしてから、もう一度お試しください。WSL では、.wslconfig から ipv6.disable=1 を削除し、wsl --shutdown を実行してください。",
   "error.provider.windowsBlocked":
     "スマート アプリ コントロールなどの Windows のセキュリティ設定により、このプロバイダーを起動できませんでした。別のプロバイダーを使ってください。",
+  "error.provider.windowsBlockedStart":
+    "OpenBot を実行しているコンピューターの Windows またはセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の起動を妨げた可能性があります。もう一度試してください。それでも失敗する場合は、別のプロバイダーを使ってください。",
   "error.provider.windowsBlockedUpdate":
     "Windows またはこのコンピューターのセキュリティ プログラム（スマート アプリ コントロールやウイルス対策ソフトなど）が、{provider} の新しいバージョンのファイルをブロックしました。OpenBot は現在のバージョンを引き続き使います。",
   "error.provider.opencodeDatabaseNewer":
@@ -568,6 +590,10 @@ export const messages = {
     "Claude は CLAUDE_CODE_OAUTH_TOKEN のサインイントークンを拒否しました。サインインし直してもこのトークンは置き換わりません。OpenBot を実行しているコンピューターの環境または Claude Code の設定で変数を削除するか置き換え、OpenBot を再起動してください。",
   "error.provider.claudeEnvTokenRefusedSetting":
     "Claude は、Claude 設定の「環境」セクションにある CLAUDE_CODE_OAUTH_TOKEN のサインイントークンを拒否しました。サインインし直してもこのトークンは置き換わりません。そこで変数を削除するか置き換え、メッセージをもう一度送信してください。",
+  "error.provider.codexWorkspaceNoCredit":
+    "ChatGPT ワークスペースのクレジットがなくなりました。これは OpenBot のクレジットではなく、ChatGPT のクレジットです。ChatGPT アカウントでワークスペースにクレジットを追加するか、エージェントのモデルメニューで別のモデルを選択してください。",
+  "error.provider.codexWorkspaceMemberNoCredit":
+    "ChatGPT ワークスペースのクレジットがなくなりました。これは OpenBot のクレジットではなく、ChatGPT のクレジットです。ChatGPT ワークスペースのオーナーにクレジットの追加を依頼するか、エージェントのモデルメニューで別のモデルを選択してください。",
   "error.provider.claudeExternalApiKeyRefused":
     "Claude Code は Claude プランの代わりに、無効な Anthropic API キーを使っています。Claude Code の設定または環境変数からキーを削除し、OpenBot を再起動してください。",
   "error.provider.claudeCustomEndpointBilling":
@@ -669,6 +695,10 @@ export const messages = {
   "error.provider.acpSignInFailedReason": "サインインが完了しませんでした: {reason}",
   "error.provider.acpSignInNetwork":
     "サインインでプロバイダーのサーバーに接続できませんでした。OpenBot を実行しているコンピューターのネットワーク接続と DNS 設定を確認してから、もう一度お試しください。",
+  "error.provider.cursorBrowserOpenFailed":
+    "Cursor はブラウザーでサインインページを開けませんでした。「コードでログイン」を選んで OpenBot からページを開くか、Cursor の API キーで接続してください。",
+  "error.provider.cursorSignInUnfinished":
+    "Cursor のサインインが完了しませんでした。もう一度お試しください。再び失敗する場合は、VPN やウイルス対策ソフトがこのコンピューターで Cursor をブロックしていないか確認してください。",
   "error.provider.acpSignOutFailed": "サインアウトが完了しませんでした。",
   "error.provider.acpSignOutFailedReason": "サインアウトが完了しませんでした: {reason}",
   "error.provider.acpSignInMethodMissing":
@@ -731,6 +761,8 @@ export const messages = {
   "error.provider.customAgentProtocolVersion":
     "このエージェントは ACP バージョン {version} を使用しています。OpenBot はバージョン 1 を使用します。",
   "error.provider.customAgentCheckFailed": "エージェントは ACP エージェントとして応答しませんでした。",
+  "error.provider.customAgentRequestRefused":
+    "{agent} は OpenBot からのセッション要求を受け付けませんでした。{agent} を更新するか、カスタムエージェントでコマンドを変更してください。",
   "error.provider.customAgentRemoveBusy":
     "このカスタムエージェントを削除する前に、実行中のターンとキューが終わるまでお待ちください。",
   "error.provider.customAgentNone": "保存されたカスタムエージェントはありません。",
@@ -774,6 +806,10 @@ export const messages = {
     "Google は、すでに一覧にある {provider} アカウント（{account}）でサインインしましたが、このアカウントはもう一度サインインする必要があります。このアカウントの「もう一度サインイン」を選んでください。別のアカウントを追加するには、「コードでアカウントを追加」を選び、Google のページでアカウントを選んでください。",
   "error.provider.claudeAccountAlreadyAdded":
     "この Claude アカウントはすでに接続されています。別の Claude アカウントを追加するには、ブラウザで Claude のウェブサイトからサインアウトしてから、もう一度アカウントを追加してください。",
+  "error.provider.codexWorkspaceAlreadyAdded":
+    "{provider} のワークスペース「{workspace}」はすでに接続されています。別のワークスペースを追加するには、もう一度「アカウントを追加」をクリックし、サインインページで別のワークスペースを選んでください。ページでワークスペースを選べない場合は、先にブラウザで chatgpt.com からサインアウトしてください。",
+  "error.provider.codexAccountAlreadyAdded":
+    "この {provider} アカウントはすでに接続されています。別のワークスペースを追加するには、もう一度「アカウントを追加」をクリックし、サインインページで別のワークスペースを選んでください。ページでワークスペースを選べない場合は、先にブラウザで chatgpt.com からサインアウトしてください。",
   "error.provider.accountDefault": "最初の {provider} アカウントは削除できません。",
   "error.provider.accountUsesKey":
     "この {provider} アカウントは保存された API キーを使うため、サインインはありません。キーはサーバーの設定 → プロバイダーで変更してください。",
@@ -825,6 +861,10 @@ export const messages = {
     "{provider} はこのチャットの最新の状態を読み込めませんでした。もう一度メッセージを送信してください。",
   "error.provider.acpModelNotOffered":
     "{provider} は現在 {model} を提供していません。このエージェントに別のモデルを選んでから、もう一度お試しください。",
+  "error.provider.acpModelNotFound":
+    "{provider} でモデル {model} が見つかりませんでした。このエージェントに別のモデルを選んでから、メッセージをもう一度送信してください。\n{detail}",
+  "error.provider.acpModelNotFoundUnnamed":
+    "{provider} でこのエージェントのモデルが見つかりませんでした。このエージェントに別のモデルを選んでから、メッセージをもう一度送信してください。\n{detail}",
   "error.provider.piStopped": "Pi が実行されていません。Pi を接続してもう一度お試しください。",
   "error.provider.piStartTimeout":
     "{provider} の起動に時間がかかりすぎました。{provider} を再起動してもう一度お試しください。",
@@ -843,6 +883,8 @@ export const messages = {
   "error.provider.piToolInvalid": "ツールが無効な結果を返しました。",
   "error.provider.piSignIn":
     "ホストコンピューターの Pi で /login を使用してください。サインインが完了したら Pi を閉じてください。",
+  "error.provider.piSetup":
+    "Pi にはまだモデルがありません。「プロバイダー」（サーバーでは「サーバーの設定 > プロバイダー」）で「カスタムプロバイダー」を開き、「追加」をクリックして、「実行環境」を Pi にしてください。サーバーでは、オーナーまたは管理者がデスクトップアプリか Web アプリでこれを行います。ホストコンピューターの Pi で /login を使うこともできます。サインインが完了したら Pi を閉じてください。",
   "error.provider.museBusy": "Muse Code のセッションはビジー状態です。",
   "error.provider.museStopped": "Muse Code クライアントが実行されていません。",
   "error.provider.museUnexpectedProvider": "Muse Code が予期しないモデルプロバイダーを返しました。",
@@ -858,6 +900,8 @@ export const messages = {
   "error.provider.museConnectionFailed":
     "Muse Code への接続に失敗しました。保存された履歴を復元するには、会話を再開してください。",
   "error.provider.museChatStopped": "この返信の途中で Muse Code が停止しました。メッセージをもう一度送信してください。",
+  "error.provider.museSessionInUse":
+    "Muse Code は以前の起動からこのチャットをまだ開いたままにしているため、今は続けられません。1 分待ってからメッセージをもう一度送信してください。それでも解決しない場合は、このエージェントを実行しているコンピューターで OpenBot を再起動してください。",
   "error.provider.museUnknownSession": "不明な Muse Code セッションです。",
   "error.provider.museInvalidToolResult": "OpenBot ツールの結果が無効です。",
   "error.provider.museMcpRequired": "Muse Code はセッションの MCP サーバーに対応している必要があります。",

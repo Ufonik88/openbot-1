@@ -160,6 +160,7 @@ export interface DeliveryPromptSources {
   answeredRoutine?: AnsweredRoutine | null;
   liveVoice?: LiveVoiceRelayed | null;
   fromChrome?: boolean;
+  appChrome?: boolean;
   sendsVoiceAudio?: boolean;
   provider?: AgentProviderId;
   sharedComputers?: readonly ClientComputerInfo[];
@@ -267,6 +268,7 @@ export interface TaskReportState {
   title: string;
   outcome: "completed" | "failed" | "interrupted" | "stopped" | null;
   closed: boolean;
+  continues: boolean;
   stillRunning: ReadonlyArray<{ taskId: string; title: string }>;
   queued: ReadonlyArray<{ taskId: string; title: string; hold: AgentTaskHold }>;
   resultsShown: boolean;
@@ -662,7 +664,9 @@ function taskReportFraming(
           ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, stopped before it finished. The text below is its last answer, or its title when it gave none, so part of the work can be done.`
           : report === null || report.closed
             ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, is closed. The text below is its last answer, or its title when it gave none.`
-            : `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended its turn. The text below is its final answer.`;
+            : report.continues
+              ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended a turn but still works. The text below is its answer so far, not its final answer, so do not treat the work as done. A new answer comes in another report.`
+              : `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended its turn. The text below is its final answer.`;
   const running = report?.stillRunning.length
     ? [`Still running: ${report.stillRunning.map((other) => `"${other.title}" (taskId ${other.taskId})`).join(", ")}.`]
     : [];
@@ -739,6 +743,9 @@ function endedRunLines({ status, error, answer }: EndedRoutineRun): string[] {
       : ["The run gave no answer."]),
   ];
 }
+
+const APP_CHROME_NOTE =
+  'The person\'s own Chrome is connected through the OpenBot extension. Use it only when this message asks for their own Chrome, or continues work in a Chrome tab that you opened: openbot_browser open with browser "chrome" opens a page there with their sign-ins, and they approve each new site in Chrome. For all other web work, use the OpenBot browser: call open without browser.';
 
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
@@ -952,6 +959,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
           ]
         : ["Do not create, update, delete, or test routines during this run."]),
       ...(endsAt ? routineEndTimeLines(delivery.sender.routineId, endsAt, sources.routineTimezone) : []),
+      `When the task asks for a routine change that this run cannot make, do not stop: do the rest of the task, then call the ${ROUTINE_REPORT_FAILURE_TOOL} tool and tell the user to ask you for that change in a chat.${canPause ? " If you paused this routine in this run, do not call that tool: only tell the user." : ""}`,
       "Perform the task below now. Do not answer only that the routine or monitoring is active.",
       ...(sources.skippedRoutineRuns ? [skippedRoutineRunsNote(sources.skippedRoutineRuns)] : []),
       "Nobody answers you during this run. Do all of the task in this turn: do not stop after a step to report progress or to ask whether to continue.",
@@ -1078,6 +1086,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   }
   if (notes.length) text = `${notes.join("\n\n")}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.fromChrome) text = `${FROM_CHROME_NOTE}\n\n${text}`;
+  if (delivery.sender.kind === "user" && sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))
     text = `${MEET_LINK_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (delivery.sender.kind === "user" && sources.sharedComputers?.length)
@@ -1215,6 +1224,9 @@ export function acknowledgedRequestContinuationPrompt({
   ].join("\n");
 }
 
+const planStepLines = (steps: readonly ConversationPlanStep[]) =>
+  steps.map((step) => `- [${step.status === "inProgress" ? "in progress" : "pending"}] ${step.text}`);
+
 export function planContinuationPrompt(
   steps: readonly ConversationPlanStep[],
   position: ContinuationPosition,
@@ -1223,7 +1235,7 @@ export function planContinuationPrompt(
 ): string {
   return [
     "OpenBot note, not a message from the user. Your last turn ended while your plan still had open steps:",
-    ...steps.map((step) => `- [${step.status === "inProgress" ? "in progress" : "pending"}] ${step.text}`),
+    ...planStepLines(steps),
     "Continue the work now, from where you stopped. Do not repeat finished work or restate the plan. Keep the plan current and mark each step done when you finish it. If a step is already done, mark it done; if it no longer applies, remove it. Do not ask whether to continue. This note does not approve a risky action.",
     ...(briefedThread ? [BRIEFED_THREAD_ANSWER_LINE] : answerShown ? [] : [HIDDEN_ANSWER_LINE]),
     CONTINUATION_STOP_RULE,
@@ -1282,6 +1294,24 @@ export function finishCheckContinuationPrompt(
     gap,
     "Do this work now, and continue until the request is done. Do not repeat finished work. Do not ask whether to continue. Before you say that the request is done, check the result. This note does not approve a risky action.",
     briefedThread ? BRIEFED_THREAD_ANSWER_LINE : answerShown ? SHOWN_ANSWER_LINE : NO_ANSWER_SHOWN_LINE,
+    CONTINUATION_STOP_RULE,
+    USER_LANGUAGE_LINE,
+    ...continuationCountLines(position),
+  ].join("\n");
+}
+
+export function routineRunContinuationPrompt(
+  gap: string,
+  steps: readonly ConversationPlanStep[],
+  position: ContinuationPosition,
+): string {
+  return [
+    "OpenBot note, not a message from the user. A check of your last turn found that this routine run is not finished yet:",
+    gap,
+    "Open steps in your plan:",
+    ...planStepLines(steps),
+    "Do this work now, and continue until the run is done. Nobody answers you during this run. Do not repeat finished work. Before you send, post or change something, check if you already did it in this run; if you cannot tell, do not do it again and say so in the report. Mark each step done when you finish it. This note does not approve a risky action.",
+    "Your last answer was not reported to the user. End with the complete report of the run, with the results from before this note.",
     CONTINUATION_STOP_RULE,
     USER_LANGUAGE_LINE,
     ...continuationCountLines(position),
@@ -1397,6 +1427,18 @@ export function agentNamesById(agents: AgentSummary[]): ReadonlyMap<string, stri
   return new Map(agents.map((agent) => [agent.id, agent.name]));
 }
 
+export function stoppedBeforeStart(message: ConversationMessage): boolean {
+  return (
+    message.author === "user" &&
+    message.source === "user" &&
+    message.delivery?.status === "interrupted" &&
+    message.turnId === undefined
+  );
+}
+
+const NOT_STARTED_NOTE =
+  "[This message was stopped before you got it. Do not do its work unless the user asks for it again.]";
+
 export function renderHandoffMessage(
   message: ConversationSnapshot["messages"][number],
   agentNames: ReadonlyMap<string, string>,
@@ -1409,7 +1451,10 @@ export function renderHandoffMessage(
       ? ` ${personLabel(message.senderMember)}`
       : "";
   const body = displayMessageReferences(message.text, message.attachments ?? [], agentNames);
-  return [`[${message.createdAt}] ${message.author}${sender}:`, body, attachmentMetadata].filter(Boolean).join("\n");
+  const note = stoppedBeforeStart(message) ? NOT_STARTED_NOTE : "";
+  return [`[${message.createdAt}] ${message.author}${sender}:`, note, body, attachmentMetadata]
+    .filter(Boolean)
+    .join("\n");
 }
 
 const SENDER_ROLE_LABELS: Record<TeamRole, string> = {

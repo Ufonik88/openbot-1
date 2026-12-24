@@ -87,6 +87,9 @@ export const messages = {
     "壓縮此對話超時，因此 OpenBot 已停止它。對話沒有變化。等待中的訊息現在會發送給智慧體。",
   "error.backend.providerModelAtCapacity":
     "該模型已滿載。提供方會在幾分鐘後重試。要立即繼續，請停止本輪並選擇其他模型。",
+  "error.backend.providerModelRerouted": "OpenAI 使用 {toModel} 而不是 {fromModel} 進行了回覆。你的助手設定沒有改變。",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI 將該帳號標記為可能存在高風險網路安全活動，因此使用 {toModel} 而不是 {fromModel} 進行了回覆。要再次使用所選模型，請在 OpenAI 驗證該帳號。",
   "error.backend.providerRetrying":
     "提供方已 {attempts} 次未能完成這個請求，正在重試。如果智慧體沒有繼續，請停止本輪。",
   "error.backend.providerRetryingNetwork":
@@ -102,6 +105,7 @@ export const messages = {
   "error.backend.providerRetryingLargeContext":
     "提供方已 {attempts} 次未能完成這個請求，正在重試。這個聊天佔用模型上下文視窗的 {percent}%。如果智慧體沒有繼續，請停止本輪：OpenBot 會在下一條訊息前壓縮聊天。",
   "error.backend.sharedDataUnavailable": "暫時無法使用共享資料。",
+  "error.backend.sharedTableMissing": "此表已不存在。",
   "error.backend.shuttingDown": "OpenBot 即將關閉。",
   "error.backend.channelUnconfirmedStart": "該頻道有一項尚未確認啟動的分配。請先確認其結果，再刪除頻道。",
   "error.backend.channelNotFound": "找不到該頻道。",
@@ -135,6 +139,7 @@ export const messages = {
   "error.backend.channelTaskStopped": "已停止。請繼續或重新分派該任務。",
   "error.backend.channelSteerUnconfirmed":
     "智慧體沒有確認收到你的新訊息。請檢視它的最後一條回覆，然後繼續或重新分派該任務。",
+  "error.backend.channelTaskUnconfirmed": "上一次執行沒有確認的結果。繼續之前，請檢查它完成的工作。",
   "error.backend.channelRoutingUnreadable": "負責人無法分派這條訊息。請將其分派給一位成員。",
   "error.backend.channelRoutingFailed": "路由失敗。請選擇一位成員，或重試。",
   "error.backend.channelLeadTimedOut": "頻道負責人未能及時響應。請選擇一位成員，或重試。",
@@ -356,11 +361,15 @@ export const messages = {
   "error.backend.mcpSignInOtherAddress": "此伺服器只能在 {url} 登入。請將 URL 改為此地址，然後重新登入。",
   "error.backend.mcpSignInCancelled": "已取消登入。",
   "error.backend.mcpSignInTimedOut": "沒有在瀏覽器中完成登入。",
+  "error.backend.mcpSignInReturnTaken":
+    "此電腦上的另一個程式阻止了從登入頁面返回。請關閉其他 OpenBot 副本，重新啟動 OpenBot，然後重新登入。你也可以透過 OpenBot 手機應用或 openbot.run/app 登入。",
   "error.backend.mcpSignInRefused": "登入頁面拒絕了訪問。請重新登入。",
   "error.backend.mcpSignInResponseTimedOut": "登入響應未能及時到達。",
   "error.backend.mcpSignInMetadataUnreadable": "OpenBot 無法讀取此伺服器的登入資訊。請檢查伺服器地址後重試。",
   "error.backend.mcpSignInAnswerUnreadable":
     "登入伺服器傳送了 OpenBot 無法讀取的響應。如果該服務為你提供了 API 金鑰或令牌，請將其新增到該伺服器的設定中，然後重新測試連線。",
+  "error.backend.mcpSignInMetadataInvalid":
+    "該伺服器傳送了 OpenBot 無法使用的登入資訊。伺服器可能不知道自己的地址：請在執行該伺服器的應用中設定它的 URL，然後重新登入。或者，如果該服務為你提供了 API 金鑰或令牌，請將其新增到「請求標頭」中，然後重新測試連線。",
   "error.backend.mcpServerExited": "該伺服器在響應之前就停止了。請在終端中執行該命令，檢視它的錯誤。",
   "error.backend.mcpServerExitedWithOutput": "伺服器在響應之前就停止了。它輸出了：{detail}",
   "error.backend.mcpServerExitedWithCode": "伺服器以退出程式碼 {code} 在響應之前就停止了。它輸出了：{detail}",
@@ -390,6 +399,8 @@ export const messages = {
     "{provider} 無法啟動 MCP 伺服器 {name}。請在 市場、應用 中開啟 {name} 並選擇「測試連線」檢視原因。",
   "error.backend.mcpServerFailedInProvider":
     "{provider} 無法啟動 MCP 伺服器 {name}，{provider} 無法使用它的工具。{provider} 會自行啟動伺服器，因此 OpenBot 中的連線測試可能會成功。請開始新的聊天后再試一次。",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "{provider} 無法啟動 MCP 伺服器 {name}，因為伺服器收到的請求過多。請等幾分鐘，然後開始新的聊天再試一次。",
   "error.backend.mcpServerTimedOutInProvider":
     "{provider} 無法啟動 MCP 伺服器 {name}，因為伺服器沒有及時響應。請開始新的聊天后再試一次。",
   "error.backend.mcpServerUnavailableInProvider":
@@ -536,6 +547,7 @@ export const messages = {
   "error.backend.browserProxyComputerLocalAddress":
     "此設定檔使用的電腦只開啟公共網站。它不開啟本機網路上的地址，因此頁面沒有開啟。",
   "error.backend.browserCertificateUntrusted": "此網站的安全證書不受信任，因此頁面沒有開啟。",
+  "error.backend.browserPageKeptOpen": "頁面保持開啟：有未儲存的更改。請儲存更改，或關閉分頁以放棄更改。",
   "error.backend.browserLowMemory": "該伺服器記憶體不足，因此瀏覽器無法再開啟分頁。請關閉一個分頁，或等其他助手完成。",
   "error.backend.browserNoMemory": "該伺服器記憶體幾乎耗盡，瀏覽器現在無法開啟分頁。請等其他助手結束後再試。",
   "error.backend.browserOpenFailed": "打不開 {url}：{reason}",
@@ -555,6 +567,9 @@ export const messages = {
   "error.backend.browserInputProtected": "認證期間，瀏覽器輸入受到保護。",
   "error.backend.browserScreenshotViewportCut":
     "截圖無法顯示完整的模擬視口，因為瀏覽器檢視在擷取時改變了大小。重新截圖。",
+  "error.backend.browserTypingValueRefused": "該欄位未接受此文字，其值保持不變。請使用格式 {format}。",
+  "error.backend.browserTypingReadOnly": "該欄位為只讀，其值保持不變。",
+  "error.backend.browserTypingValueChanged": "輸入後，頁面更改了該值。繼續之前，請讀取該欄位的值。",
   "error.backend.mcpServerHttpCredentials": "該伺服器返回了 {status}。請檢查 API 金鑰或其他憑據。",
   "error.backend.mcpServerHttpUrl": "該伺服器返回了 {status}。請檢查 URL。連結可能有誤、已過期或已被刪除。",
   "error.backend.mcpServerTemporaryFailure": "{host} 目前出現問題。請幾分鐘後再試。",

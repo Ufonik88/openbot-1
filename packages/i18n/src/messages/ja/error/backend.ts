@@ -99,6 +99,10 @@ export const messages = {
     "このチャットの圧縮に時間がかかりすぎたため、OpenBot が停止しました。チャットは変更されていません。待機中のメッセージは今エージェントに送られます。",
   "error.backend.providerModelAtCapacity":
     "モデルが混雑しています。プロバイダーは数分後に再試行します。今すぐ続けるには、ターンを停止して別のモデルを選んでください。",
+  "error.backend.providerModelRerouted":
+    "OpenAI は {fromModel} ではなく {toModel} で応答しました。エージェントの設定は変わっていません。",
+  "error.backend.providerModelReroutedCyber":
+    "OpenAI はこのアカウントに高リスクのサイバー活動の可能性があると判定したため、{fromModel} ではなく {toModel} で応答しました。選択したモデルをもう一度使うには、OpenAI でアカウントを確認してください。",
   "error.backend.providerRetrying":
     "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。エージェントが続かない場合は、ターンを停止してください。",
   "error.backend.providerRetryingNetwork":
@@ -114,6 +118,7 @@ export const messages = {
   "error.backend.providerRetryingLargeContext":
     "プロバイダーでこのリクエストが{attempts}回失敗し、再試行しています。このチャットはモデルのコンテキストウィンドウの{percent}%を使っています。エージェントが続かない場合は、ターンを停止してください。OpenBotは次のメッセージの前にチャットを圧縮します。",
   "error.backend.sharedDataUnavailable": "共有データを使用できません。",
+  "error.backend.sharedTableMissing": "このテーブルはもう存在しません。",
   "error.backend.shuttingDown": "OpenBot を終了しています。",
   "error.backend.channelUnconfirmedStart":
     "チャンネルに開始が未確認の割り当てがあります。削除する前に結果を確認してください。",
@@ -158,6 +163,8 @@ export const messages = {
   "error.backend.channelTaskStopped": "停止しました。このタスクを続行するか、再割り当てしてください。",
   "error.backend.channelSteerUnconfirmed":
     "エージェントは新しいメッセージを受け取ったことを確認していません。最後の返信を確認してから、このタスクを続行するか再割り当てしてください。",
+  "error.backend.channelTaskUnconfirmed":
+    "前回の実行に確認済みの結果がありません。再開する前に、その作業を確認してください。",
   "error.backend.channelRoutingUnreadable":
     "リーダーがこのメッセージを振り分けられませんでした。メンバーに再割り当てしてください。",
   "error.backend.channelRoutingFailed": "ルーティングに失敗しました。メンバーを選択するか、もう一度お試しください。",
@@ -430,12 +437,16 @@ export const messages = {
     "このサーバーは {url} でのみサインインできます。URL をこのアドレスに変更してから、もう一度サインインしてください。",
   "error.backend.mcpSignInCancelled": "サインインはキャンセルされました。",
   "error.backend.mcpSignInTimedOut": "ブラウザーでサインインが完了しませんでした。",
+  "error.backend.mcpSignInReturnTaken":
+    "このコンピューターの別のプログラムが、サインインページからの戻りをブロックしています。ほかの OpenBot を閉じ、OpenBot を再起動してから、もう一度サインインしてください。OpenBot のスマートフォンアプリまたは openbot.run/app からもサインインできます。",
   "error.backend.mcpSignInRefused": "サインインページでアクセスが拒否されました。もう一度サインインしてください。",
   "error.backend.mcpSignInResponseTimedOut": "サインインの応答が時間内に届きませんでした。",
   "error.backend.mcpSignInMetadataUnreadable":
     "OpenBot はこのサーバーのサインイン情報を読み取れませんでした。サーバーのアドレスを確認して、もう一度お試しください。",
   "error.backend.mcpSignInAnswerUnreadable":
     "サインインサーバーから OpenBot が読み取れない応答が返されました。サービスから API キーまたはトークンが提供されている場合は、このサーバーの設定に追加してから、もう一度接続をテストしてください。",
+  "error.backend.mcpSignInMetadataInvalid":
+    "このサーバーから OpenBot が使用できないサインイン情報が返されました。サーバーが自身のアドレスを認識していない可能性があります。サーバーを実行しているアプリでその URL を設定してから、もう一度サインインしてください。または、サービスから API キーまたはトークンが提供されている場合は、ヘッダーに追加してから、もう一度接続をテストしてください。",
   "error.backend.mcpServerExited":
     "サーバーは応答する前に停止しました。ターミナルでコマンドを実行してエラーを確認してください。",
   "error.backend.mcpServerExitedWithOutput": "サーバーは応答する前に停止しました。出力: {detail}",
@@ -468,6 +479,8 @@ export const messages = {
     "{provider} は MCP サーバー {name} を起動できませんでした。マーケットプレイス、アプリで {name} を開いて「接続をテスト」を選択すると、原因を確認できます。",
   "error.backend.mcpServerFailedInProvider":
     "{provider} は MCP サーバー {name} を起動できませんでした。{provider} はこのサーバーのツールを使えません。{provider} はサーバーを自分で起動するため、OpenBot の接続テストは成功することがあります。新しいチャットを開始して、もう一度お試しください。",
+  "error.backend.mcpServerRateLimitedInProvider":
+    "サーバーへのリクエストが多すぎるため、{provider} は MCP サーバー {name} を起動できませんでした。数分待ってから新しいチャットを開始して、もう一度お試しください。",
   "error.backend.mcpServerTimedOutInProvider":
     "サーバーが時間内に応答しなかったため、{provider} は MCP サーバー {name} を起動できませんでした。新しいチャットを開始して、もう一度お試しください。",
   "error.backend.mcpServerUnavailableInProvider":
@@ -626,6 +639,8 @@ export const messages = {
     "このプロファイルが使うコンピューターは公開サイトだけを開きます。ローカルネットワーク上のアドレスは開かないため、ページを開けませんでした。",
   "error.backend.browserCertificateUntrusted":
     "このサイトのセキュリティ証明書が信頼されていないため、ページを開けませんでした。",
+  "error.backend.browserPageKeptOpen":
+    "保存されていない変更があるため、このページは開いたままです。保存するか、タブを閉じて破棄してください。",
   "error.backend.browserLowMemory":
     "このサーバーはメモリーが不足しているため、ブラウザーで新しいタブを開けません。タブを閉じるか、ほかのエージェントの作業が終わるまでお待ちください。",
   "error.backend.browserNoMemory":
@@ -651,6 +666,11 @@ export const messages = {
   "error.backend.browserInputProtected": "認証中はブラウザーへの入力が保護されています。",
   "error.backend.browserScreenshotViewportCut":
     "キャプチャ中にブラウザービューのサイズが変わったため、スクリーンショットにエミュレートしたビューポート全体を表示できませんでした。もう一度スクリーンショットを撮ってください。",
+  "error.backend.browserTypingValueRefused":
+    "フィールドはテキストを受け付けず、値は変わっていません。{format} の形式を使ってください。",
+  "error.backend.browserTypingReadOnly": "フィールドは読み取り専用で、値は変わっていません。",
+  "error.backend.browserTypingValueChanged":
+    "入力後にページが値を変更しました。続ける前にフィールドの値を確認してください。",
   "error.backend.mcpServerHttpCredentials":
     "サーバーは {status} を返しました。API キーまたはその他の認証情報を確認してください。",
   "error.backend.mcpServerHttpUrl":

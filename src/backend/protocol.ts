@@ -74,6 +74,7 @@ export interface AppServerRequest {
   detachAfterMs?: number;
   subagent?: true;
   answerBeforeMs?: number;
+  timedOut?: AbortSignal;
 }
 
 export const PROVIDER_STOPPED_WAITING = "provider-stopped-waiting";
@@ -161,6 +162,7 @@ export interface AccountRateLimitGroupResult {
 export interface AccountRateLimitsReadResult {
   rateLimits?: AccountRateLimitResult | null | undefined;
   groups?: AccountRateLimitGroupResult[] | undefined;
+  modelWindows?: AccountRateLimitGroupResult[] | undefined;
   tertiary?: AccountRateLimitWindowResult | undefined;
   money?: AccountUsageMoney[] | undefined;
   sharedQuotaWith?: AgentProviderId | undefined;
@@ -214,6 +216,7 @@ export interface ModelListResponse {
     displayName?: string;
     defaultReasoningEffort?: string;
     supportedReasoningEfforts?: Array<{ reasoningEffort?: string }>;
+    listsNoReasoningEffort?: true;
     reasoningEffortConfigurable?: boolean;
     hidden?: boolean;
     upgrade?: string;
@@ -263,6 +266,7 @@ export function decodeModelListResponse(value: unknown): ModelListResponse {
               .flatMap((effort) =>
                 isString(effort.reasoningEffort) ? [{ reasoningEffort: effort.reasoningEffort }] : [],
               ),
+            ...(item.supportedReasoningEfforts.length === 0 ? { listsNoReasoningEffort: true as const } : {}),
           }
         : {}),
     })),
@@ -344,6 +348,7 @@ export function decodeAccountRateLimitsReadResult(value: unknown): AccountRateLi
   const rateLimitsByLimitId = decodeRateLimitsById(record.rateLimitsByLimitId);
   const rateLimitResetCredits = decodeRateLimitResetCredits(record.rateLimitResetCredits);
   const groups = decodeRateLimitGroups(record.groups);
+  const modelWindows = decodeRateLimitGroups(record.modelWindows);
   const signedInEmail = optionalString(record, "signedInEmail");
   const { sharedQuotaWith } = record;
   if (sharedQuotaWith !== undefined && !isAgentProvider(sharedQuotaWith))
@@ -353,6 +358,7 @@ export function decodeAccountRateLimitsReadResult(value: unknown): AccountRateLi
     ...(tertiary ? { tertiary } : {}),
     ...(rateLimitsByLimitId === undefined ? {} : { rateLimitsByLimitId }),
     ...(groups === undefined ? {} : { groups }),
+    ...(modelWindows === undefined ? {} : { modelWindows }),
     ...(sharedQuotaWith === undefined ? {} : { sharedQuotaWith }),
     ...(rateLimitResetCredits === undefined ? {} : { rateLimitResetCredits }),
     ...(signedInEmail ? { signedInEmail } : {}),

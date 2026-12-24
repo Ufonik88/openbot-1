@@ -99,6 +99,12 @@ export const MESSAGING_LIMITS = {
   roleName: 100,
 } as const;
 
+export function cutMessagingName(name: string, maximum: number = MESSAGING_LIMITS.name): string {
+  if (name.length <= maximum) return name;
+  const cut = name.slice(0, maximum);
+  return /[\uD800-\uDBFF]$/u.test(cut) ? cut.slice(0, -1) : cut;
+}
+
 export interface MessagingConnection {
   workspaceId: string;
   platform: MessagingPlatform;
@@ -160,6 +166,10 @@ export interface HostDiscordAccessInput {
 }
 
 export type HostSetDiscordAccessInput = SetDiscordAccessInput;
+
+export interface FinishMessagingInstallInput {
+  link: string;
+}
 
 export type SlackOverview = MessagingOverview;
 export type SlackWorkspaceInput = MessagingWorkspaceInput;
@@ -517,7 +527,7 @@ export function isWhatsAppSender(value: unknown): value is WhatsAppSender {
   );
 }
 
-function isWhatsAppPairingRequest(value: unknown): value is WhatsAppPairingRequest {
+export function isWhatsAppPairingRequest(value: unknown): value is WhatsAppPairingRequest {
   return (
     isDynamicRecord(value) &&
     typeof value.code === "string" &&

@@ -100,7 +100,9 @@ export interface BrowserHostTab {
   viewInvalidations: Set<() => void>;
   viewContextMenu: { deliver: (menu: BrowserViewContextMenu) => void; until: number } | null;
   visitedHost?: string | undefined;
-  secret?: { origin: string; submitted: boolean; replaced: boolean; running: boolean } | undefined;
+  secret?:
+    | { origin: string; submitted: boolean; replaced: boolean; running: boolean; pageAlerts: string[] }
+    | undefined;
   httpSignIn?: BrowserHttpSignInPrompt | undefined;
   mainFrameRequestUrl?: string | undefined;
   httpSignInAnswer?: (BrowserHttpSignInRealm & { username: string; password: string }) | undefined;
@@ -126,6 +128,11 @@ export function restoreWebContentsFocus(previous: WebContents | null, controlled
     if (window && !window.isDestroyed()) window.focus();
     previous.focus();
   }
+}
+
+export function restoreFocusTakenByPage(previous: WebContents | null, page: WebContents): void {
+  if (previous && !page.isDestroyed() && page.isFocused() && BrowserWindow.getFocusedWindow())
+    restoreWebContentsFocus(previous, page);
 }
 
 export function hasHistoryEntry(contents: WebContents, offset: -1 | 1): boolean {

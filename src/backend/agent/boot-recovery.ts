@@ -24,6 +24,7 @@ import {
   importProviderHistory,
   retiredSessionNeedsHistoryRead,
 } from "../provider-history-import";
+import { shortenDiagnostic } from "../stderr-diagnostics";
 import { compactThreadEvents } from "../thread-event-compaction-run";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { conversationContentSignature } from "./delivery-content";
@@ -79,9 +80,11 @@ export interface BootRecoveryHooks {
   taskOpen(taskId: string): boolean;
   startInProgress(deliveryId: string): boolean;
   quietRoutineDelivery(deliveryId: string): boolean;
+  redact(text: string): string;
   redactModelText(text: string): string;
   quietRunDelivery(deliveryId: string): boolean;
   isRoutineThread(threadId: string): boolean;
+  threadAgent(agent: AgentSummary, threadId: string | null | undefined): AgentSummary;
   emitError(code: string, error: unknown, agentId?: string): void;
   turnFailed?(agentId: string, turnId: string): void;
   continuesAfterProviderExit?(agentId: string, turnId: string, deliveryIds: readonly string[]): boolean;
@@ -158,7 +161,8 @@ export class BootRecovery {
   ): void {
     const agents = this.#store.list();
     for (const { delivery } of this.#mailbox.unresolvedDeliveries()) {
-      const agent = agents.find((candidate) => candidate.id === delivery.recipientAgentId);
+      const saved = agents.find((candidate) => candidate.id === delivery.recipientAgentId);
+      const agent = saved && this.#hooks.threadAgent(saved, this.#hooks.deliveryThreadId?.(delivery.id));
       if (agent && providerForAgent(agent) === provider && !runsOnOwnProcess(agent.id)) {
         this.#orphanForProviderExit(delivery.id, lowMemoryStop);
       }
@@ -376,9 +380,10 @@ export class BootRecovery {
     };
     const recovered = yield* Effect.gen({ self: this }, function* () {
       const { agent, client, session, threadId } = yield* recoveryStep(() => {
-        const agent = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
+        const saved = this.#store.list().find((candidate) => candidate.id === delivery.recipientAgentId);
+        const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? saved?.threadId;
+        const agent = saved && this.#hooks.threadAgent(saved, threadId);
         const client = agent ? this.#providers.clientForAgent(agent) : null;
-        const threadId = this.#hooks.deliveryThreadId?.(delivery.id) ?? agent?.threadId;
         const session = agent && threadId ? this.#store.database.activeProviderSession(threadId, agent.provider) : null;
         return { agent, client, session, threadId };
       });
@@ -763,8 +768,18 @@ export class BootRecovery {
                 logger.warn("A provider history read timed out.", { provider: session.provider, agentId: agent.id });
                 return;
               }
-              if (!containsCause(failure, (cause) => missingHistory(cause) || isCodexRolloutPending(cause)))
-                this.#hooks.emitError("provider_history_backfill_pending", failure.cause, agent.id);
+              if (containsCause(failure, (cause) => missingHistory(cause) || isCodexRolloutPending(cause))) return;
+              if (session.state === "inactive") {
+                logger.warn("A retired provider history read failed.", {
+                  provider: session.provider,
+                  agentId: agent.id,
+                  message: shortenDiagnostic(
+                    this.#hooks.redact(failure.cause instanceof Error ? failure.cause.message : String(failure.cause)),
+                  ),
+                });
+                return;
+              }
+              this.#hooks.emitError("provider_history_backfill_pending", failure.cause, agent.id);
             }),
           ),
         );
