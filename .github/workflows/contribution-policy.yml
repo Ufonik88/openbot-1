@@ -4,11 +4,12 @@ name: Contribution policy
 # `scripts/contribution-policy.ts`; organization members, users with write access and the trusted
 # bots skip all of them.
 #
-# `pull_request_target` gives a fork's pull request a token that can label, comment and set a status.
-# It is safe here because no step checks out or runs the pull request's code: the job checks out the
-# default branch and reads the pull request only through the API.
+# `pull_request_target` is blocked for public repositories by GitHub (effective 2026-12-02), so these
+# jobs never start and fail with `startup_failure` on every pull request. `pull_request` avoids the
+# restriction: the job still checks out the default branch and reads the pull request only through
+# the API, so no pull request code is executed.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited, labeled, unlabeled]
   # Only `opened`: a maintainer who reopens a closed issue has decided to keep it.
   issues:
