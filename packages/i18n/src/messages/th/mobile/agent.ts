@@ -283,9 +283,15 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "เดือนที่ไม่มีวันที่ {day} จะถูกข้าม",
   "mobile.agent.record.cronHint":
     "ห้าช่อง: นาที ชั่วโมง วันของเดือน เดือน และวันในสัปดาห์ ตัวอย่างเช่น 0 9 * * 1-5 จะเรียกใช้เวลา 9:00 ในวันธรรมดา",
-  "mobile.agent.record.intervalMinutes": "ทุก {amount} นาที",
-  "mobile.agent.record.intervalHours": "ทุก {amount} ชั่วโมง",
-  "mobile.agent.record.intervalDays": "ทุก {amount} วัน",
+  "mobile.agent.record.intervalMinutes": {
+    other: "ทุก {count} นาที",
+  },
+  "mobile.agent.record.intervalHours": {
+    other: "ทุก {count} ชั่วโมง",
+  },
+  "mobile.agent.record.intervalDays": {
+    other: "ทุก {count} วัน",
+  },
   "mobile.agent.record.intervalFirstRun": "ทำงานครั้งแรก {start}",
   "mobile.agent.record.intervalStarted": "เริ่มเมื่อ {start}",
   "mobile.agent.record.problem.invalidDate": "เดือนนี้ไม่มีวันที่นี้",
@@ -349,6 +355,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "คีย์ API {number}",
   "mobile.agent.runtime.accountApiKey": "คีย์ API",
   "mobile.agent.runtime.accountUnsupported": "โฮสต์นี้เปลี่ยนบัญชีของเอเจนต์จากอุปกรณ์ระยะไกลไม่ได้",
+  "mobile.agent.record.model.agent": "เหมือนเอเจนต์ ({model}, {effort})",
+  "mobile.agent.record.model.own": "โมเดลอื่น",
   "mobile.agent.runtime.model": "โมเดล",
   "mobile.agent.runtime.reasoning": "การใช้เหตุผล",
   "mobile.agent.runtime.effort.none": "ไม่มี",
@@ -381,7 +389,7 @@ export const messages = {
   "mobile.agent.access.full": "เข้าถึงเต็มรูปแบบ",
   "mobile.agent.access.autoApproveLocked": "โหมด Turbo เปิดอยู่สำหรับโฮสต์นี้ เอเจนต์ทุกตัวจึงอนุมัติอัตโนมัติ",
   "mobile.agent.access.workspaceNote": "เอเจนต์ทำงานในเวิร์กสเปซของตนและโฟลเดอร์ที่แชร์บนโฮสต์",
-  "mobile.agent.access.askNote": "เอเจนต์จะถามคุณก่อนใช้เครื่องมือของ OpenBot หรือเผยแพร่เว็บไซต์ และเมื่อผู้ให้บริการขอการอนุมัติ",
+  "mobile.agent.access.askNote": "เอเจนต์จะถามคุณก่อนทำสิ่งสำคัญ เช่น เผยแพร่เว็บไซต์ และเมื่อผู้ให้บริการขอการอนุมัติ",
   "mobile.agent.access.fullNote": "เอเจนต์ทำงานโดยไม่ถาม ยกเว้นคำถามที่ต้องการให้คุณตอบ",
   "mobile.agent.access.fullTitle": "ให้เอเจนต์นี้เข้าถึงเต็มรูปแบบไหม",
   "mobile.agent.access.askTitle": "ให้เอเจนต์นี้ทำงานนอกเวิร์กสเปซไหม",
@@ -405,7 +413,12 @@ export const messages = {
   "mobile.agent.backupModels.intro": "เมื่อ {model} ถึงขีดจำกัดการใช้งานก่อนที่ {name} จะเริ่มเขียน {name} จะถามคุณว่าจะใช้โมเดลใด",
   "mobile.agent.backupModels.introAutomatic":
     "เมื่อ {model} ถึงขีดจำกัดการใช้งานหรือขีดจำกัดค่าใช้จ่าย {name} จะเปลี่ยนไปใช้โมเดลแรกที่พร้อมใช้งานตามลำดับ {name} อาจเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดของผู้ให้บริการ",
+  "mobile.agent.backupModels.introLowUsage":
+    "เมื่อ {model} เหลือขีดจำกัดการใช้งาน {percent} หรือน้อยกว่า {name} จะเริ่มข้อความถัดไปด้วยโมเดลแรกที่ใช้ได้ตามลำดับ และจะกลับไปใช้ {model} หลังจากรีเซ็ต {name} อาจเปลี่ยนด้วยเมื่อ {model} ล้มเหลวเพราะข้อผิดพลาดจากผู้ให้บริการ",
   "mobile.agent.backupModels.ask": "ถามก่อนเปลี่ยน",
+  "mobile.agent.backupModels.switchAt": "เปลี่ยนเมื่อ",
+  "mobile.agent.backupModels.switchAtLimit": "ถึงขีดจำกัด",
+  "mobile.agent.backupModels.switchAtPercent": "เหลือ {percent}",
   "mobile.agent.backupModels.order": "ลำดับ",
   "mobile.agent.backupModels.empty": "ยังไม่ได้ตั้งลำดับ {name} จะเสนอทุกโมเดลที่พร้อมใช้งาน",
   "mobile.agent.backupModels.add": "เพิ่มโมเดลสำรอง",
@@ -423,7 +436,7 @@ export const messages = {
     "เมื่อขีดจำกัดการใช้งานหยุด {name} หลังจากเริ่มทำงานแล้ว {name} จะทำงานเดิมต่อบนโมเดลแรกที่พร้อมใช้งานตามลำดับ และกลับไปใช้ {model} เมื่อขีดจำกัดสิ้นสุด หรือ 10 นาทีหลังจากข้อผิดพลาดของผู้ให้บริการ",
   "mobile.agent.busyMessage.label": "ระหว่างทำงาน",
   "mobile.agent.busyMessage.footer":
-    "สิ่งที่ข้อความจากคุณหรือเอเจนต์อื่นจะทำเมื่อมาถึงระหว่างที่เอเจนต์ทำงาน “เข้าคิว” จะเก็บข้อความไว้จนรอบจบ “ปรับทิศทาง” จะส่งข้อความให้เอเจนต์ระหว่างรอบ",
+    "สิ่งที่ข้อความจากคุณหรือเอเจนต์อื่นจะทำเมื่อมาถึงระหว่างที่เอเจนต์ทำงาน “เข้าคิว” จะเก็บข้อความไว้จนรอบจบ “ปรับทิศทาง” จะส่งข้อความให้เอเจนต์ระหว่างรอบ ระหว่างที่เอเจนต์ทำคำขอของเอเจนต์อื่น ข้อความของคุณจะรออยู่ในคิว",
   "mobile.agent.busyMessage.queue": "เข้าคิว",
   "mobile.agent.busyMessage.steer": "ปรับทิศทาง",
   "mobile.agent.busyMessage.hostDefaultQueue": "ค่าเริ่มต้นของโฮสต์ (เข้าคิว)",
@@ -571,7 +584,9 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} โทเค็น",
   "mobile.agent.usage.noDailyCost": "ไม่มีค่าใช้จ่ายรายวันโดยประมาณในช่วงนี้",
   "mobile.agent.usage.noDailyTokens": "ไม่มีการใช้โทเค็นรายวันในช่วงนี้",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} โทเค็น · {cost} · {sessions} เซสชัน",
+  "mobile.agent.usage.selectedDay": {
+    other: "{date} · {tokens} โทเค็น · {cost} · {sessions} เซสชัน",
+  },
   "mobile.agent.usage.selectDay": "เลือกวันเพื่อดูยอดรวม",
   "mobile.agent.usage.tryOtherRange": "ลองช่วงวันที่อื่นเพื่อดูกิจกรรมก่อนหน้า",
   "mobile.agent.usage.activity": "กิจกรรม",

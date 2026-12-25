@@ -13,7 +13,6 @@ import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contract
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, registerSecretValue, toLogValue } from "@openbot/logging";
 import { Effect, Semaphore } from "effect";
-import { Dispatcher, getGlobalDispatcher } from "undici";
 import { runCauseEffect } from "./effect-boundary";
 import { isGooglePolicyRefusal, type McpToolMeter } from "./google-mcp-usage";
 import {
@@ -45,7 +44,9 @@ import {
 } from "./mcp-approval-relay";
 import { McpOperationError, mcpCall, mcpSync } from "./mcp-effects";
 import type { McpScopeRefusal } from "./mcp-oauth-provider";
+import { withResourceLinksAsText } from "./mcp-resource-links";
 import { handleMicrosoftGraphMcpRequest } from "./microsoft-graph-mcp";
+import { withoutHeaderLimit } from "./without-header-limit";
 
 const logger = createOpenBotLogger("mcp-oauth-proxy");
 
@@ -114,6 +115,7 @@ export interface McpOAuthProxyOptions {
   signInAsked?: (route: string) => boolean;
   googleAppsStopped?: (agentKey: string, stop: GoogleAppsStopEvent) => void;
   hidesElicitation?: (agentKey: string) => boolean;
+  resourceLinksAsText?: (agentKey: string) => boolean;
   approve?: McpApprovalHandler;
   toolCallLimitMs?: (agentKey: string) => number;
   client?: McpOAuthProxyClient;
@@ -412,13 +414,17 @@ export class McpOAuthProxy {
       return answerRequests(response, held.body, overLimit.message);
     }
     const giveBack = () => (target.meter ? target.meter.give(tools) : Effect.void);
-    const { answer: upstream, token } = yield* this.#forward(
+    const { answer: received, token } = yield* this.#forward(
       target,
       request.headers,
       method,
       held.body,
       controller,
     ).pipe(Effect.tapError(giveBack));
+    const givesLinksAsText =
+      this.#takesLinksAsText(agentKey) && (method === "GET" || toolCallNames(held.body).length > 0);
+    const upstream =
+      givesLinksAsText && received instanceof Response ? rewrittenAnswer(received, withResourceLinksAsText) : received;
     if (upstream instanceof Response && upstream.status === 429 && target.meter && tools.length > 0) {
       yield* target.meter.give(tools);
       yield* discard(upstream);
@@ -779,8 +785,12 @@ export class McpOAuthProxy {
     const message = answerFor(text, answer.headers.get("content-type"), call.id);
     if (!answer.ok && !message)
       logger.warn("An MCP server refused the approval call of the sign-in proxy.", { status: answer.status });
-    return message;
+    return message && this.#takesLinksAsText(agentKey) ? withResourceLinksAsText(message) : message;
   });
+
+  #takesLinksAsText(agentKey: string | null): boolean {
+    return agentKey !== null && this.#options.resourceLinksAsText?.(agentKey) === true;
+  }
 }
 
 interface ApprovalContext {
@@ -797,12 +807,17 @@ const WITHHELD_ANSWER_MS = 165_000;
 const LIMIT_MARGIN_MS = 15_000;
 
 function withheldAnswer(answer: Response, message: string | null): Response {
-  if (message === null || !answer.body) return answer;
-  const rewriter = answerRewriter(answer.headers.get("content-type"), (item) => {
+  if (message === null) return answer;
+  return rewrittenAnswer(answer, (item) => {
     if (!isDynamicRecord(item.result) || !isGooglePolicyRefusal(item.result)) return item;
     logger.warn("Google refused an MCP tool call by its data protection rules.");
     return { ...item, result: { ...item.result, content: [{ type: "text", text: message }] } };
   });
+}
+
+function rewrittenAnswer(answer: Response, rewrite: Parameters<typeof answerRewriter>[1]): Response {
+  if (!answer.body) return answer;
+  const rewriter = answerRewriter(answer.headers.get("content-type"), rewrite);
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   const body = answer.body.pipeThrough(
@@ -950,14 +965,6 @@ function refusedRequestId(head: Buffer, tail: Buffer): JsonRpcId | undefined {
     return undefined;
   }
 }
-
-class WithoutHeaderLimit extends Dispatcher {
-  override dispatch(options: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandler): boolean {
-    return getGlobalDispatcher().dispatch({ ...options, headersTimeout: 0 }, handler);
-  }
-}
-
-const withoutHeaderLimit = new WithoutHeaderLimit();
 
 const send = Effect.fn("McpOAuthProxy.send")(function* (
   target: McpOAuthProxyTarget,

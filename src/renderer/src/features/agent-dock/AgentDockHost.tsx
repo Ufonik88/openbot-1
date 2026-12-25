@@ -41,6 +41,7 @@ import {
 } from "@openbot/ui/features/agent-dock/AgentDock";
 import { isDockAnswer, isDockMessage } from "@openbot/ui/features/agent-dock/AgentDockChat";
 import type { UsageLimitAskCardProps } from "@openbot/ui/features/conversation/BackupModels";
+import { placeFilesBelowAnswers } from "@openbot/ui/features/conversation/file-rows";
 import { markdownPlainText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { threadLists } from "@openbot/ui/features/conversation/threads/thread-items";
 import { DRAFT_THREAD_ID, type ThreadItem } from "@openbot/ui/features/conversation/threads/thread-types";
@@ -72,6 +73,7 @@ import {
   laterSentChannelMessageId,
   sentChannelMessageId,
 } from "../channels/channel-conversation-rows";
+import { withThreadRequests } from "../channels/channel-threads";
 import { useChannels } from "../channels/channels-context";
 import { browserSecretVault } from "../conversation/browser-secret-vault";
 import { useConversation } from "../conversation/conversation-context";
@@ -250,6 +252,22 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
     { equals: sameAgentDockSeats },
   );
   const [openSeat, setOpenSeat] = createSignal<AgentDockSeatRef | null>(null);
+  const [failedLoads, setFailedLoads] = createSignal<ReadonlySet<string>>(new Set());
+  const markLoad = (agentId: string, failed: boolean) =>
+    setFailedLoads((current) => {
+      if (current.has(agentId) === failed) return current;
+      const next = new Set(current);
+      if (failed) next.add(agentId);
+      else next.delete(agentId);
+      return next;
+    });
+  const loadMessages = (agentId: string) => {
+    markLoad(agentId, false);
+    void loadLatestAgentMessages(agentId).then(
+      () => markLoad(agentId, false),
+      () => markLoad(agentId, true),
+    );
+  };
   const openChannelId = createMemo(() => {
     const seat = openSeat();
     return seat?.kind === "channel" ? seat.id : null;
@@ -265,7 +283,12 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
 
   const shownAgents = createMemo(() => agentList().filter((agent) => !userHiddenAgentIds().has(agent.id)));
   const shownChannels = createMemo(() =>
-    channels.supported() ? channels.state.channels.filter((channel) => !channel.archived) : [],
+    channels.supported()
+      ? withThreadRequests(
+          channels.state.channels.filter((channel) => !channel.archived),
+          channels.state.threads,
+        )
+      : [],
   );
   const channelWaits = createMemo(() => {
     const prompts = Object.values(pendingPrompts());
@@ -430,7 +453,9 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       return kept;
     }
     return latestDockRows(
-      withStepAnswers(messages, new Set(running && running !== asking ? [running] : []), () => provider),
+      placeFilesBelowAnswers(
+        withStepAnswers(messages, new Set(running && running !== asking ? [running] : []), () => provider),
+      ),
     );
   };
   const openAgentRows = createMemo(() => {
@@ -540,7 +565,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
             state: option.state,
           }),
         ),
-      rememberable: ask.rememberable !== false,
+      rememberable: ask.rememberable,
       attempt: attemptOf(answerKey("usage-limit", seat.id, ask.resetsAt ?? "")),
     };
   };
@@ -594,6 +619,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       prompt: promptOf(seat),
       takeover: takeoverOf(seat),
       usageLimit: usageLimitOf(seat),
+      loadFailed: !draft && !thread && failedLoads().has(seat.id),
     };
   };
 
@@ -668,12 +694,15 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       if (!reconnected) return;
       const loaded = untrack(() =>
         seats().flatMap((seat) =>
-          seat.kind === "agent" && seat.agent.id !== activeAgentId() && conversations[seat.agent.id]?.messages?.length
+          seat.kind === "agent" &&
+          (conversations[seat.agent.id]?.messages?.length
+            ? seat.agent.id !== activeAgentId()
+            : failedLoads().has(seat.agent.id))
             ? [seat.agent.id]
             : [],
         ),
       );
-      for (const agentId of loaded) void loadLatestAgentMessages(agentId).catch(() => undefined);
+      for (const agentId of loaded) loadMessages(agentId);
     },
   );
   const channelReadThrough = new Map<string, number>();
@@ -739,7 +768,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       setOpenSeat(seat ? { kind: seat.kind, id: seat.id } : null);
       if (seat?.kind !== "agent") return;
       if (agentTasks.available() && !agentTasks.snapshot(seat.id)) void agentTasks.loadTasks(seat.id);
-      if (!openThread(seat.id) && !conversations[seat.id]?.messages?.length) void loadLatestAgentMessages(seat.id);
+      if (!openThread(seat.id) && !conversations[seat.id]?.messages?.length) loadMessages(seat.id);
     },
     showThread(agentId: string, id: string, started = false) {
       if (!started) {
@@ -837,7 +866,7 @@ function createServerDock(serverId: string, options: { readWhenHidden: boolean }
       const ask = usageLimitAsk(agentId);
       const option = ask?.options.find((item) => item.key === optionKey);
       if (!ask || !option) throw new Error(t("chat.usageLimit.failed"));
-      await ask.onSend(option, remember && ask.rememberable !== false);
+      await ask.onSend(option, remember && ask.rememberable);
     },
     waitForReset(agentId: string): void {
       usageLimitAsk(agentId)?.onWait();
@@ -1180,6 +1209,7 @@ function openChats(
       takeover: model.takeover ?? null,
       usageLimit: model.usageLimit ?? null,
       files: filesAccepted(seat),
+      loadFailed: model.loadFailed === true,
     },
   ];
 }

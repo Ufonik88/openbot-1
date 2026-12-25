@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -19,6 +20,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 const fakeCodex = join(root, "codex");
 const fakeLog = join(root, "codex.jsonl");
+const promptLog = join(root, "prompts.jsonl");
 const heldLog = join(root, "held-releases.jsonl");
 
 process.env.HOME = home;
@@ -53,6 +55,7 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 const LOG = ${JSON.stringify(fakeLog)};
+const PROMPTS = ${JSON.stringify(promptLog)};
 const HELD_LOG = ${JSON.stringify(heldLog)};
 const heldThreads = new Set();
 const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
@@ -92,6 +95,7 @@ const answer = (message) => {
     case "turn/start": {
       const turnId = "turn-" + (++turns);
       const text = (params.input || []).map((item) => item.text || "").join("\\n");
+      appendFileSync(PROMPTS, JSON.stringify(text) + "\\n");
       if (text.includes(${JSON.stringify(HOLD_MARK)})) heldThreads.add(params.threadId);
       write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
       write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
@@ -228,6 +232,7 @@ const agents = new AgentService({
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
   timezone: () => "UTC",
+  providerIdleRelease: { afterMs: 3_600_000, checkMs: 1_000, unassignedAfterMs: 3_600_000 },
   channelRemotePerson: (personId) => personId === MEMBER.id,
   approvalAutomation: {
     autoApproves: () => true,
@@ -236,9 +241,23 @@ const agents = new AgentService({
 });
 
 const approvals: { requestId: string | number; reason: string | null }[] = [];
+const queueEvents: { agentId: string; senders: string[] }[] = [];
 agents.on("event", (event) => {
   if (event.type === "approval") approvals.push({ requestId: event.approval.requestId, reason: event.approval.reason });
+  if (event.type === "queue-changed")
+    queueEvents.push({
+      agentId: event.snapshot.agentId,
+      senders: event.snapshot.deliveries.map((delivery) =>
+        delivery.sender.kind === "agent" ? delivery.sender.agentId : delivery.sender.kind,
+      ),
+    });
 });
+
+const queuedSenders = (agentId: string) =>
+  agents
+    .listQueue(agentId)
+    .deliveries.filter((delivery) => delivery.status === "queued")
+    .map((delivery) => (delivery.sender.kind === "agent" ? delivery.sender.agentId : delivery.sender.kind));
 
 function idle(agentId: string) {
   return waitFor("the chat turn to end", () =>
@@ -375,6 +394,8 @@ try {
   const editorB = await profile("Editor B");
   const keeper = await profile("Keeper");
   const twinB = await profile("Editor B");
+  const asker = await profile("Asker");
+  const reader = await profile("Reader");
   const setup = parseCreateAgent({
     setupGuide: true,
     name: "OpenBot",
@@ -479,6 +500,89 @@ try {
     declined.text,
   );
 
+  await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: editorA.id },
+      recipientAgentIds: [keeper.id],
+      text: "A late answer from Editor A.",
+      expectsReply: false,
+    }),
+  );
+  await runCauseEffect(
+    mailbox.enqueue({ sender: { kind: "user" }, recipientAgentIds: [keeper.id], text: "Keep this." }),
+  );
+  pass(
+    "Before the deletion, a message from Editor A waits in Keeper's queue",
+    queuedSenders(keeper.id).includes(editorA.id),
+    JSON.stringify(queuedSenders(keeper.id)),
+  );
+  const request = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: asker.id },
+      recipientAgentIds: [twinB.id],
+      text: "A request that waits for a thread.",
+    }),
+  );
+  const thread = await runCauseEffect(agents.startTask({ agentId: twinB.id, text: "Ask Editor A." }));
+  const brief = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: twinB.id },
+      recipientAgentIds: [twinB.id],
+      text: "Answer the request.",
+      taskId: thread.id,
+      heldRequestIds: [request.messageId],
+    }),
+  );
+  for (const delivery of [...request.deliveries, ...brief.deliveries]) {
+    await runCauseEffect(mailbox.markStarting(delivery.id));
+    await runCauseEffect(mailbox.markTerminal(delivery.id, "completed"));
+  }
+  await waitFor("the thread turn to end", () => !mailbox.taskWork(twinB.id).has(thread.id));
+  await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: editorA.id },
+      recipientAgentIds: [twinB.id],
+      text: "The answer for the thread.",
+      taskId: thread.id,
+      expectsReply: false,
+    }),
+  );
+  const releasedRequest = () =>
+    agents
+      .listQueue(twinB.id)
+      .deliveries.some((delivery) => delivery.sender.kind === "agent" && delivery.sender.agentId === twinB.id);
+  pass("Before the deletion, the thread holds the request for Editor A's answer", !releasedRequest());
+  await runCauseEffect(agents.sendMessage({ agentId: reader.id, text: "Hello." }, PERSON));
+  await idle(reader.id);
+  const question = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: reader.id },
+      recipientAgentIds: [editorB.id],
+      text: "A question for Editor B.",
+    }),
+  );
+  for (const delivery of question.deliveries) {
+    await runCauseEffect(mailbox.markStarting(delivery.id));
+    await runCauseEffect(mailbox.markTerminal(delivery.id, "completed"));
+  }
+  const unread = await runCauseEffect(
+    mailbox.enqueue({
+      sender: { kind: "agent", agentId: editorB.id },
+      recipientAgentIds: [reader.id],
+      text: "UNREAD-REPLY of Editor B.",
+      replyToMessageId: question.messageId,
+      expectsReply: false,
+    }),
+  );
+  const unreadId = unread.deliveries[0]?.id ?? "";
+  await runCauseEffect(mailbox.markStarting(unreadId));
+  await runCauseEffect(mailbox.markTerminal(unreadId, "failed", "The provider did not start."));
+  pass(
+    "Before the deletion, Reader has an unread reply of Editor B",
+    mailbox.unreadReplies(reader.id, null).length === 1,
+  );
+  const queueEventsBefore = queueEvents.length;
+
   const acceptedCall = callFromChat("delete accepted", chief.id, targets);
   const card = await waitFor("the second card", () => approvals[1]);
   const byMember = await Effect.runPromise(
@@ -495,6 +599,34 @@ try {
   );
   pass("The deleted agents are not listed", !exists(editorA.id) && !exists(editorB.id));
   pass("The other agents stay", exists(chief.id) && exists(keeper.id) && exists(twinB.id));
+  pass(
+    "The deleted agent's queued message leaves Keeper's queue, and the person's message stays",
+    !queuedSenders(keeper.id).includes(editorA.id) && queuedSenders(keeper.id).includes("user"),
+    JSON.stringify(queuedSenders(keeper.id)),
+  );
+  pass(
+    "Keeper's queue is sent again without the deleted agent's message",
+    queueEvents
+      .slice(queueEventsBefore)
+      .some((event) => event.agentId === keeper.id && !event.senders.includes(editorA.id)),
+    JSON.stringify(queueEvents.slice(queueEventsBefore)),
+  );
+  await waitFor("the held request to go back to the main chat", releasedRequest);
+  pass("The thread that waited for the deleted agent gives its request back", releasedRequest());
+  pass(
+    "The unread reply of the deleted agent stays in the chat as failed",
+    mailbox.unreadReplies(reader.id, null).length === 0 && mailbox.getDelivery(unreadId)?.delivery.status === "failed",
+  );
+  await runCauseEffect(agents.sendMessage({ agentId: reader.id, text: "READER-NEXT" }, PERSON));
+  await idle(reader.id);
+  const nextPrompt = readFileSync(promptLog, "utf8")
+    .split("\n")
+    .find((line) => line.includes("READER-NEXT"));
+  pass(
+    "The next turn does not get the unread reply of the deleted agent",
+    nextPrompt !== undefined && !nextPrompt.includes("UNREAD-REPLY"),
+    nextPrompt,
+  );
   const layout = sidebar.getSnapshot();
   pass(
     "The sidebar no longer places the deleted agents, and keeps the others",
@@ -578,6 +710,36 @@ try {
     "A delete ends before the provider request limit when the provider does not release the sessions",
     !exists(held.id) && deleteMs < 25_000,
     `${deleteMs} ms`,
+  );
+
+  const removals = join(userData, "agent-folder-removals");
+  const agentFolder = (agentId: string) => join(home, "OpenBot", "Agents", agentId);
+  const keptFile = join(agentFolder(chief.id), "keep.txt");
+  const goneIds = [`agent-${randomUUID()}`, `agent-${randomUUID()}`];
+  mkdirSync(removals, { recursive: true });
+  for (const agentId of goneIds) {
+    mkdirSync(agentFolder(agentId), { recursive: true });
+    writeFileSync(join(agentFolder(agentId), "notes.txt"), "left");
+  }
+  writeFileSync(keptFile, "keep");
+  const saved = JSON.stringify({ version: 1, workspacePath: null, providers: [], noticeShown: false });
+  const removalFiles = [
+    [goneIds[0], saved],
+    [goneIds[1], "{damaged"],
+    [chief.id, saved],
+  ].map(([agentId, contents]) => {
+    const path = join(removals, `${agentId}.json`);
+    writeFileSync(path, contents ?? "");
+    return path;
+  });
+  await waitFor("the saved folder removals", () => removalFiles.every((path) => !existsSync(path)));
+  pass(
+    "The saved folder removals of deleted agents finish, also from a damaged file",
+    goneIds.every((agentId) => !existsSync(agentFolder(agentId))),
+  );
+  pass(
+    "A saved folder removal does not touch the folder of an agent in the list",
+    exists(chief.id) && readFileSync(keptFile, "utf8") === "keep",
   );
 
   report.passed = true;

@@ -528,6 +528,7 @@ export const collectFocus = Effect.fn("Browser.collectFocus")(function* (send: S
           node = nested;
         }
         if (!node) return null;
+        if (typeof node.checkVisibility === 'function' && !node.checkVisibility({ visibilityProperty: true })) return null;
         const tag = node.localName || '';
         const label = node.getAttribute?.('aria-label') || node.getAttribute?.('placeholder') || node.id || '';
         return {
@@ -571,7 +572,7 @@ export const pageContainsText = Effect.fn("Browser.pageContainsText")(function* 
       "Runtime.evaluate",
       {
         expression: `(() => {
-          const needle = ${JSON.stringify(text)};
+          const needle = ${JSON.stringify(text.replace(/\s+/gu, " ").trim())};
           const scanDeadline = performance.now() + ${scanBudgetMs};
           const roots = [document];
           const seen = new Set();

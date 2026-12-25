@@ -291,9 +291,18 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Se omiten los meses sin el día {day}.",
   "mobile.agent.record.cronHint":
     "Cinco campos: minuto, hora, día del mes, mes y día de la semana. Por ejemplo, 0 9 * * 1-5 se ejecuta a las 9:00 los días laborables.",
-  "mobile.agent.record.intervalMinutes": "Cada {amount} minutos",
-  "mobile.agent.record.intervalHours": "Cada {amount} horas",
-  "mobile.agent.record.intervalDays": "Cada {amount} días",
+  "mobile.agent.record.intervalMinutes": {
+    one: "Cada minuto",
+    other: "Cada {count} minutos",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "Cada hora",
+    other: "Cada {count} horas",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "Cada día",
+    other: "Cada {count} días",
+  },
   "mobile.agent.record.intervalFirstRun": "Primera ejecución: {start}",
   "mobile.agent.record.intervalStarted": "Inicio: {start}",
   "mobile.agent.record.problem.invalidDate": "Este mes no tiene este día.",
@@ -358,6 +367,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKey": "Clave de API",
   "mobile.agent.runtime.accountUnsupported":
     "Este host no puede cambiar la cuenta del agente desde un dispositivo remoto.",
+  "mobile.agent.record.model.agent": "Igual que el agente ({model}, {effort})",
+  "mobile.agent.record.model.own": "Otro modelo",
   "mobile.agent.runtime.model": "Modelo",
   "mobile.agent.runtime.reasoning": "Razonamiento",
   "mobile.agent.runtime.effort.none": "Ninguno",
@@ -394,7 +405,7 @@ export const messages = {
   "mobile.agent.access.workspaceNote":
     "El agente trabaja en su espacio de trabajo y en la carpeta compartida del host.",
   "mobile.agent.access.askNote":
-    "El agente te pregunta antes de usar una herramienta de OpenBot o publicar un sitio, y cuando su proveedor pide aprobación.",
+    "El agente te pregunta antes de acciones delicadas, como publicar un sitio, y cuando su proveedor pide aprobación.",
   "mobile.agent.access.fullNote": "El agente actúa sin preguntar, salvo las preguntas que te haga.",
   "mobile.agent.access.fullTitle": "¿Dar acceso completo a este agente?",
   "mobile.agent.access.askTitle": "¿Dejar que este agente trabaje fuera de su espacio de trabajo?",
@@ -421,7 +432,12 @@ export const messages = {
     "Cuando {model} alcanza su límite de uso antes de que {name} empiece a escribir, {name} te pregunta qué modelo usar.",
   "mobile.agent.backupModels.introAutomatic":
     "Cuando {model} alcanza su límite de uso o de gasto, {name} cambia al primer modelo disponible del orden. {name} también puede cambiar cuando {model} falla con un error del proveedor.",
+  "mobile.agent.backupModels.introLowUsage":
+    "Cuando a {model} le queda {percent} o menos de un límite de uso, {name} empieza el siguiente mensaje con el primer modelo disponible del orden. Vuelve a {model} después del restablecimiento. {name} también puede cambiar cuando {model} falla con un error del proveedor.",
   "mobile.agent.backupModels.ask": "Preguntar antes de cambiar",
+  "mobile.agent.backupModels.switchAt": "Cambiar con",
+  "mobile.agent.backupModels.switchAtLimit": "En el límite",
+  "mobile.agent.backupModels.switchAtPercent": "{percent} restante",
   "mobile.agent.backupModels.order": "Orden",
   "mobile.agent.backupModels.empty": "Sin orden definido. {name} ofrece cada modelo disponible.",
   "mobile.agent.backupModels.add": "Añadir modelo de respaldo",
@@ -439,7 +455,7 @@ export const messages = {
     "Si un límite de uso detiene a {name} después de empezar a trabajar, {name} continúa el mismo trabajo con el primer modelo disponible del orden. Vuelve a {model} cuando termina el límite, o 10 minutos después de un error del proveedor.",
   "mobile.agent.busyMessage.label": "Mientras trabaja",
   "mobile.agent.busyMessage.footer":
-    "Qué ocurre con un mensaje tuyo o de otro agente que llega mientras el agente trabaja. En cola lo guarda hasta que termina el turno. Orientar se lo da al agente durante el turno.",
+    "Qué ocurre con un mensaje tuyo o de otro agente que llega mientras el agente trabaja. En cola lo guarda hasta que termina el turno. Orientar se lo da al agente durante el turno. Mientras el agente trabaja en la solicitud de otro agente, tu mensaje espera en la cola.",
   "mobile.agent.busyMessage.queue": "En cola",
   "mobile.agent.busyMessage.steer": "Orientar",
   "mobile.agent.busyMessage.hostDefaultQueue": "Predeterminado del host (En cola)",
@@ -596,7 +612,10 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} tokens",
   "mobile.agent.usage.noDailyCost": "No hay estimaciones de coste diario en este intervalo.",
   "mobile.agent.usage.noDailyTokens": "No hay uso diario de tokens registrado en este intervalo.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} tokens · {cost} · {sessions} sesiones",
+  "mobile.agent.usage.selectedDay": {
+    one: "{date} · {tokens} tokens · {cost} · {sessions} sesión",
+    other: "{date} · {tokens} tokens · {cost} · {sessions} sesiones",
+  },
   "mobile.agent.usage.selectDay": "Selecciona un día para ver sus totales.",
   "mobile.agent.usage.tryOtherRange": "Prueba otro intervalo de fechas para ver actividad anterior.",
   "mobile.agent.usage.activity": "Actividad",

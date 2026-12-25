@@ -5,6 +5,7 @@ import {
   parseWorkflowAnswerSpec,
   WORKFLOW_ANSWER_FIELD,
   WORKFLOW_STEP_NAME_FIELD,
+  type WorkflowStepStartWait,
 } from "@openbot/contracts/ipc";
 import type { AppFormat, AppTextKey, AppTranslate } from "@openbot/i18n";
 import {
@@ -19,6 +20,7 @@ import {
   CopyPlus,
   DropdownMenu,
   File,
+  Hourglass,
   Image,
   Input,
   LabelTooltipTrigger,
@@ -616,7 +618,9 @@ function RunTime(props: { id: string }) {
         <Show when={board.status(props.id) === "failed"}>
           <span class="wfn-run-time" data-failed role="status">
             <CircleX aria-hidden="true" />
-            {t("workflow.node.failed")}
+            {board.tries(props.id) > 1
+              ? t("workflow.node.failedAttempt", { attempt: format.number(board.tries(props.id)) })
+              : t("workflow.node.failed")}
           </span>
         </Show>
       }
@@ -689,6 +693,9 @@ export function ResultField(props: { id: string; running: boolean; marksEmpty?: 
           </Show>
           <Show when={live()}>{(progress) => <LiveProgress id={props.id} progress={progress()} />}</Show>
         </div>
+        <Show when={props.running ? board.startWait(props.id) : undefined}>
+          {(wait) => <StartWaitNotice wait={wait()} />}
+        </Show>
         <Show when={!props.running && board.shown(props.id)?.inputShortened}>
           <p class="wfn-alert" data-tone="warning">
             <TriangleAlert aria-hidden="true" />
@@ -697,6 +704,22 @@ export function ResultField(props: { id: string; running: boolean; marksEmpty?: 
         </Show>
       </Field>
     </Show>
+  );
+}
+
+function StartWaitNotice(props: { wait: WorkflowStepStartWait }) {
+  const { t, format } = useText();
+  const text = () => {
+    const { provider, retryAt } = props.wait;
+    if (retryAt === null) return t("workflow.node.startWait.notReady", { provider });
+    const time = format.date(new Date(retryAt), { hour: "numeric", minute: "2-digit" });
+    return t("workflow.node.startWait.retry", { provider, time });
+  };
+  return (
+    <p class="wfn-alert wfn-start-wait">
+      <Hourglass aria-hidden="true" />
+      <span>{text()}</span>
+    </p>
   );
 }
 

@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import type { AgentEvent, TeamRealtimeEvent } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { SIGNAL_GO_AWAY_WITHIN_MS_LIMIT } from "@openbot/contracts/signal-protocol/messages";
+import type { AgentTaskConversationChangeEvent } from "@openbot/contracts/team-protocol/agent-task-conversation-changes-v1";
 import { addAttachmentDimensions } from "@openbot/contracts/team-protocol/attachment-dimensions-v1";
 import {
   CAPABILITY_SESSION_CAPABILITY,
@@ -16,6 +17,7 @@ import {
 } from "@openbot/contracts/team-protocol/current";
 import { FRAME_DEFLATE_CAPABILITY } from "@openbot/contracts/team-protocol/frame-deflate-v1";
 import { readInlineFileBody } from "@openbot/contracts/team-protocol/inline-file-bodies-v1";
+import { addNearPayments } from "@openbot/contracts/team-protocol/near-payment-v1";
 import { optionalTeamEvent, optionalTeamEventToCurrent } from "@openbot/contracts/team-protocol/optional-events";
 import { addPromptAnsweringAgents } from "@openbot/contracts/team-protocol/prompt-answered-by-v1";
 import { addPromptCloseReasons } from "@openbot/contracts/team-protocol/prompt-close-reason-v1";
@@ -29,6 +31,7 @@ import {
   type SyncClientMessage,
   type SyncServerMessage,
 } from "@openbot/contracts/team-protocol/sync-v1";
+import { addRecipientThreads } from "@openbot/contracts/team-protocol/teammate-threads-v1";
 import { addUiBlockAdminActions } from "@openbot/contracts/team-protocol/ui-block-admin-actions-v1";
 import { addUiBlockArchiveThreads } from "@openbot/contracts/team-protocol/ui-block-archive-threads-v1";
 import {
@@ -120,7 +123,7 @@ const EARLY_EVENT_CHARACTER_LIMIT = 8 * 1024 * 1024;
 interface TeamWebRtcClientTransportEvents {
   connected: [hostId: string, initialSyncAccepted?: boolean];
   disconnected: [hostId: string];
-  event: [hostId: string, event: AgentEvent | TeamRealtimeEvent];
+  event: [hostId: string, event: AgentEvent | TeamRealtimeEvent | AgentTaskConversationChangeEvent];
   sync: [hostId: string, message: SyncServerMessage];
   eventReset: [hostId: string];
   path: [hostId: string, path: "p2p" | "relay"];
@@ -921,12 +924,14 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
                     channelTaskWaitsV2: true,
                     channelTaskWaitsV3: true,
                     channelTaskStarts: true,
+                    channelStoppedWork: true,
                     mcpManyServers: true,
                     providerManyAccounts: true,
                     providerManyAccountsV2: true,
                     providerAccountUsage: "receive",
                     routineResultsWhatsApp: true,
                     storageWorkflowFiles: true,
+                    storageShared: true,
                   })
                 : decodeTeamProtocolV10WebRtcHttpResponse(
                     method,
@@ -952,9 +957,11 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           addPromptQuestionDetails(body, wire.body);
           addPromptCloseReasons(body, wire.body);
           addPromptAnsweringAgents(body, wire.body);
+          addRecipientThreads(body, wire.body);
           addUiBlockAdminActions(body, wire.body);
           addUiBlockArchiveThreads(body, wire.body);
           addReplySteps(body, wire.body);
+          addNearPayments(body, wire.body);
         }
         addVoiceRecordings(body, wire.body);
         addAttachmentDimensions(body, wire.body);
@@ -2179,9 +2186,11 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           addPromptQuestionDetails(decoded.event, frame.payload);
           addPromptCloseReasons(decoded.event, frame.payload);
           addPromptAnsweringAgents(decoded.event, frame.payload);
+          addRecipientThreads(decoded.event, frame.payload);
           addUiBlockAdminActions(decoded.event, frame.payload);
           addUiBlockArchiveThreads(decoded.event, frame.payload);
           addReplySteps(decoded.event, frame.payload);
+          addNearPayments(decoded.event, frame.payload);
         }
         addVoiceRecordings(decoded.event, frame.payload);
         addAttachmentDimensions(decoded.event, frame.payload);

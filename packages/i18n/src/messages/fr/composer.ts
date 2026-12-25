@@ -113,11 +113,13 @@ export const messages = {
     "Message suggéré : {text}. Appuyez sur Tab pour l’utiliser ou sur Échap pour le retirer.",
   "composer.add.label": "Ajouter à la demande",
   "composer.add.files": "Joindre des fichiers",
+  "composer.add.tooltip": "Joindre des fichiers et plus",
   "composer.add.teach": "Enseigner une tâche",
   "composer.add.skill": "Utiliser une compétence",
   "composer.upload.cancel": "Annuler l’envoi",
   "composer.upload.uploading": "Envoi de {name}",
   "composer.upload.progress": "{sent} sur {total}",
+  "composer.upload.stalled": "Aucun progrès. Vérifiez la connexion.",
   "composer.upload.failed": "Échec de l’envoi",
   "composer.upload.retry": "Réessayer {name}",
   "composer.voice.progress": "Téléchargement du modèle vocal {progress} %",
@@ -127,7 +129,7 @@ export const messages = {
     "L’enregistrement s’est arrêté à la limite de 10 minutes. Ce que vous avez dit est dans le message.",
   "composer.voice.microphoneStopped": "Le micro s’est arrêté. Ce que vous avez dit jusque-là est dans le message.",
   "composer.voice.languageNotice":
-    "La dictée détecte seule la langue, parmi 25 langues européennes comme l’anglais. Pour une autre langue, ou si vos mots sortent dans la mauvaise langue, utilisez un modèle plus grand ({size}). Le texte s’affiche alors après l’arrêt.",
+    "La dictée détecte seule la langue, parmi 25 langues européennes comme l’anglais. Pour une autre langue, ou si vos mots sortent dans la mauvaise langue, choisissez votre langue. La dictée utilise alors un modèle plus grand ({size}), et le texte s’affiche après l’arrêt.",
   "composer.voice.languageNotice.action": "Je parle une autre langue",
   "composer.send.saveQueued": "Enregistrer le message en attente",
   "composer.send.voice": "Envoyer le message vocal",
@@ -162,6 +164,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Impossible de préparer le modèle vocal. Réessayez.",
   "composer.voice.noSpeechRecorded": "Aucune parole n’a été enregistrée.",
   "composer.voice.noSpeechDetected": "Aucune parole n’a été détectée.",
+  "composer.voice.otherLanguageOffer":
+    "La dictée connaît 25 langues européennes, comme l’anglais. Si vous avez parlé une autre langue, sélectionnez-la. La dictée utilise alors un modèle plus grand ({size}).",
   "composer.voice.transcriptTooShort": "Seule une petite partie de cet enregistrement a été transcrite.",
   "composer.voice.silentMicrophone": "Le microphone « {microphone} » n’a envoyé aucun son.",
   "composer.voice.silentMicrophoneUnnamed": "Le microphone n’a envoyé aucun son.",
@@ -171,6 +175,7 @@ export const messages = {
     "Ouvrez Paramètres → Système → Son et choisissez votre microphone sous Entrée.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Ouvrez les réglages du son de l’ordinateur et choisissez votre microphone comme périphérique d’entrée.",
+  "composer.voice.dictationFailed": "Impossible de démarrer la dictée.",
   "composer.voice.readFailed": "Impossible de lire la réponse à voix haute.",
   "composer.voice.languageUnsupported":
     "Impossible de lire la réponse à voix haute. Cette langue n’est pas encore disponible.",

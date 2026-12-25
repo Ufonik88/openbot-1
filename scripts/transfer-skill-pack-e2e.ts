@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -239,6 +239,8 @@ try {
     listAgents: () => agents,
     agentLimit: () => 100,
     listRoutines: () => [],
+    listRoutineModels: () => [],
+    setRoutineModel: ({ model }) => model,
     listRoutineRuns: () => [],
     importRoutineRuns: () => [],
     listChannelRoutineRuns: () => [],
@@ -250,6 +252,7 @@ try {
     restoreMemorySelection: () => undefined,
     resolveAvatar: () => null,
     listModels: () => [{ provider: "codex", id: "gpt-5" }],
+    modelListPending: () => false,
     createAgentProfile: (input) =>
       Effect.promise(async () => {
         const created = agentSummary(`agent-imported-${agents.length}`, input.name);
@@ -285,7 +288,8 @@ try {
     importTransferHistory: () => Effect.die("The export has no chat history."),
     channels: {
       store: {
-        ids: () => [],
+        threadIds: () => [],
+        listedIds: () => [],
         get: () => assert.fail("The instance has no channels."),
         messages: () => [],
         update: () => assert.fail("The instance has no channels."),
@@ -424,6 +428,9 @@ try {
     await mkdir(join(linked.workspacePath, folder), { recursive: true });
     await writeFile(join(linked.workspacePath, folder, "SKILL.md"), skillMarkdown("style"));
   }
+  const toneScript = ".agents/skills/tone/notes.md";
+  const ownScript = ".agents/skills/style-mine/SKILL.md";
+  for (const path of [toneScript, ownScript]) await chmod(join(linked.workspacePath, path), 0o755);
   linked.marketplaceSource = {
     listingId: listing.id,
     versionId: "linked-listing-version-1",
@@ -443,6 +450,15 @@ try {
   );
   const moved = agents.find((agent) => agent.id === linkedImport.agents[0]?.id);
   assert.ok(moved, `The import creates the catalog agent: ${JSON.stringify(linkedImport.skipped)}`);
+  if (process.platform !== "win32") {
+    for (const path of [toneScript, ownScript])
+      assert.ok((await stat(join(moved.workspacePath, path))).mode & 0o100, `The import keeps ${path} executable.`);
+    assert.equal(
+      (await stat(join(moved.workspacePath, ".agents/skills/tone/SKILL.md"))).mode & 0o111,
+      0,
+      "The import adds no executable bit.",
+    );
+  }
   assert.deepEqual(linkedImport.warnings, [], "The import keeps every skill of the catalog agent.");
   const linkedSkills = async (agentId: string): Promise<LinkedSkill[]> =>
     (await run(skills.listInstalled(agentId))).map(({ skillId, installedVersion, state }) => ({

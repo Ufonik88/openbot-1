@@ -32,6 +32,7 @@ export function ServerTransferPanel(props: ServerTransferOptions & { serverId: s
         screen={store.state.screen}
         onScreenChange={(screen) => store.setScreen(screen)}
         summary={store.state.summary}
+        restoredExportOptions={store.state.restoredExportOptions}
         exportPhase={store.state.exportPhase}
         exportFileName={store.state.exportFileName}
         exportWarnings={store.state.exportWarnings}
@@ -83,7 +84,8 @@ function ServerCopy(props: { serverId: string; options: ServerCopyOptions; onClo
       onToChange={(id) => store.setTo(id)}
       fromAgents={store.state.fromAgents}
       toAgents={store.state.toAgents}
-      loadError={store.loadError()}
+      fromError={store.state.fromError}
+      toError={store.state.toError}
       phase={store.state.phase}
       progress={store.state.progress}
       result={store.state.result}

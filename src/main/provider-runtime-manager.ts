@@ -7,6 +7,7 @@ import {
   copyFile,
   lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   readlink,
@@ -17,7 +18,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { homedir } from "node:os";
+import { constants, homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { finished } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -96,6 +97,9 @@ function isLockManagedProvider(runtime: ManagedRuntimeId): runtime is LockManage
 }
 const FREE_SPACE_HEADROOM = 100_000_000;
 const DISK_FULL_OUTPUT = /no space left on device|not enough space on the disk/iu;
+const STORAGE_LIMIT_OUTPUT = /dis[ck] quota exceeded/iu;
+const SHELL_SCRIPT_LINE = /^\d+: /u;
+const ELF_HEADER = Buffer.from([0x7f, 0x45, 0x4c, 0x46]);
 const STALE_STAGING_MS = 6 * 60 * 60 * 1000;
 const VERSION_RETENTION_MS = 2 * 24 * 60 * 60 * 1000;
 const OWN_STAMP_PRECISION_MS = 1;
@@ -120,6 +124,25 @@ const TRANSIENT_NETWORK_CODES = new Set([
   "UND_ERR_CONNECT_TIMEOUT",
   "UND_ERR_HEADERS_TIMEOUT",
   "UND_ERR_BODY_TIMEOUT",
+  "ERR_INTERNET_DISCONNECTED",
+  "ERR_NAME_NOT_RESOLVED",
+  "ERR_NAME_RESOLUTION_FAILED",
+  "ERR_ADDRESS_UNREACHABLE",
+  "ERR_CONNECTION_REFUSED",
+  "ERR_CONNECTION_RESET",
+  "ERR_CONNECTION_CLOSED",
+  "ERR_CONNECTION_ABORTED",
+  "ERR_CONNECTION_FAILED",
+  "ERR_CONNECTION_TIMED_OUT",
+  "ERR_TIMED_OUT",
+  "ERR_NETWORK_CHANGED",
+  "ERR_EMPTY_RESPONSE",
+  "ERR_CONTENT_LENGTH_MISMATCH",
+  "ERR_HTTP2_PROTOCOL_ERROR",
+  "ERR_PROXY_CONNECTION_FAILED",
+  "ERR_TUNNEL_CONNECTION_FAILED",
+  "ERR_SOCKS_CONNECTION_FAILED",
+  "ERR_SOCKS_CONNECTION_HOST_UNREACHABLE",
 ]);
 const HELD_SOURCE_WAITS_MS: readonly number[] = [100, 200, 400, 800];
 const HELD_STAGE_WAIT_MS = 60_000;
@@ -171,6 +194,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
   readonly #isProviderOn: (provider: AgentProviderId) => boolean;
   readonly #prefersInstalledCli: (provider: ManagedProviderId) => boolean;
   readonly #providerFails: (runtime: ManagedRuntimeId) => boolean;
+  #runningExecutables: () => readonly string[] = () => [];
   readonly #root: string;
   readonly #downloads: string;
   readonly #target: RuntimeTarget | null;
@@ -425,6 +449,19 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
     });
   }
 
+  setRunningExecutables(runningExecutables: () => readonly string[]): void {
+    this.#runningExecutables = runningExecutables;
+  }
+
+  #runsFrom(folder: string): boolean {
+    return this.#runningExecutables().some((executable) => executable.startsWith(folder + sep));
+  }
+
+  #runningFolders(targetRoot: string): Set<string> {
+    const folders = this.#runningExecutables().map((executable) => dirname(dirname(executable)));
+    return new Set(folders.filter((folder) => dirname(folder) === targetRoot));
+  }
+
   #cliInUse(runtime: ManagedRuntimeId): boolean {
     if (isManagedToolRuntime(runtime)) return true;
     if (this.#isProviderOn(runtime) && !this.#systemVersions.has(runtime)) return true;
@@ -548,7 +585,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       const targetRoot = dirname(this.#installRoot(runtimeSpec(runtime, target, this.#lock)));
       const versions = yield* runtimeIO(async () => await readdir(targetRoot).catch(() => []));
       const blocked = versions.filter(
-        (version) => version !== this.#statuses[runtime].version && this.#isBlocked(runtime, version),
+        (version) =>
+          version !== this.#statuses[runtime].version &&
+          this.#isBlocked(runtime, version) &&
+          !this.#runsFrom(join(targetRoot, version)),
       );
       const unused = yield* Effect.forEach(blocked, (version) => {
         const path = join(targetRoot, version);
@@ -807,6 +847,26 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       "bin",
       spec.executableName,
     );
+  }
+
+  installedExecutableFor(command: string): Effect.Effect<string | null> {
+    return Effect.gen({ self: this }, function* () {
+      const target = this.#target;
+      if (!target || !isAbsolute(command)) return null;
+      for (const provider of PROVIDERS) {
+        const inside = relative(join(this.#runtimeRoot(provider), target), resolve(command));
+        const [version, folder, name, ...rest] = inside.split(sep);
+        if (isAbsolute(inside) || !version || version.startsWith(".") || folder !== "bin" || !name || rest.length > 0)
+          continue;
+        const spec = runtimeSpec(provider, target, this.#lock);
+        const status = this.#statuses[provider];
+        if (name !== spec.executableName || status.phase === "not-downloaded" || !status.version) return null;
+        if (this.#isBlocked(provider, status.version)) return null;
+        const executable = this.executablePath(provider);
+        return executable && (yield* pathExists(executable)) ? executable : null;
+      }
+      return null;
+    });
   }
 
   ensureToolRuntimes(): Effect.Effect<void> {
@@ -1291,7 +1351,7 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       if (Result.isFailure(result)) {
         const failure =
           keepsWorkingCopy && !this.#providerFails(spec.runtime)
-            ? windowsBlockedUpdateFailure(spec.runtime, result.failure)
+            ? keptVersionFailure(spec.runtime, result.failure)
             : result.failure;
         if (installed && !this.#stopping) {
           const installRoot = this.#installRoot(spec);
@@ -1795,6 +1855,9 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           const backup =
             version && phase !== "ready" ? yield* this.#workingBackupEffect(targetRoot, spec, version) : null;
           if (stamp && backup) yield* this.#stampInUseEffect(runtime, join(targetRoot, backup));
+          if (stamp) {
+            for (const folder of this.#runningFolders(targetRoot)) yield* this.#stampInUseEffect(runtime, folder);
+          }
           return yield* this.#oldVersionsEffect(spec, backup, stale);
         }).pipe(Effect.catch(() => Effect.succeed([]))),
       { concurrency: "unbounded" },
@@ -1818,7 +1881,10 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
           ? [active, backup, ...versions.filter((version) => !olderVersion(version, active))]
           : [spec.version, ...versions.sort((a, b) => compareReleases(b, a)).slice(0, 1)],
       );
-      const paths = versions.filter((version) => !keep.has(version)).map((version) => join(targetRoot, version));
+      const paths = versions
+        .filter((version) => !keep.has(version))
+        .map((version) => join(targetRoot, version))
+        .filter((path) => !this.#runsFrom(path));
       const modified = yield* Effect.forEach(
         paths,
         (path) =>
@@ -1838,7 +1904,8 @@ export class ProviderRuntimeManager extends EventEmitter<ProviderRuntimeManagerE
       const entries = yield* runtimeIO(async () => await readdir(targetRoot, { withFileTypes: true }).catch(() => []));
       const paths = entries
         .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
-        .map((entry) => join(targetRoot, entry.name));
+        .map((entry) => join(targetRoot, entry.name))
+        .filter((path) => !this.#runsFrom(path));
       const kept = yield* Effect.forEach(paths, (path) => this.#stampedBySiblingEffect(path), {
         concurrency: "unbounded",
       });
@@ -1944,7 +2011,13 @@ const verifyInstalledRuntime = Effect.fn("ProviderRuntime.verifyInstalledRuntime
         launchProcess,
       ).pipe(
         Effect.mapError((failure) =>
-          windowsBlockedFailure(spec.runtime, unsupportedProcessorFailure(spec.runtime, failure)),
+          programNotAllowedFailure(
+            executable,
+            windowsBlockedFailure(spec.runtime, unsupportedProcessorFailure(spec.runtime, failure)),
+          ),
+        ),
+        Effect.catch((failure) =>
+          refusedProgramFailure(spec.runtime, executable, failure).pipe(Effect.flatMap(Effect.fail)),
         ),
       )).stdout;
   if ((yield* runtimeSync(() => descriptor.parseVersion(output))) !== spec.version) {
@@ -1977,6 +2050,8 @@ function runtimeVersionOutput(
 function explainsFailedStart(cause: unknown): boolean {
   return (
     cause instanceof Error &&
+    cause.message !== sourceText("error.provider.programRefused") &&
+    cause.message !== sourceText("error.provider.programNotAllowed") &&
     (cause.name === "TimeoutError" || (cause.cause !== undefined && matchingSourceKeys(cause.message).length > 0))
   );
 }
@@ -2017,35 +2092,92 @@ function causedByWindowsBlock(cause: unknown): boolean {
   );
 }
 
-function windowsBlockedUpdateFailure(
-  runtime: ManagedRuntimeId,
-  failure: ProviderRuntimeFailure,
-): ProviderRuntimeFailure {
+function keptVersionFailure(runtime: ManagedRuntimeId, failure: ProviderRuntimeFailure): ProviderRuntimeFailure {
   const { cause } = failure;
-  if (
-    isManagedToolRuntime(runtime) ||
-    !(cause instanceof Error) ||
-    cause.message !== sourceText("error.provider.windowsBlocked")
-  )
-    return failure;
+  if (isManagedToolRuntime(runtime) || !(cause instanceof Error)) return failure;
+  const key = keptVersionKey(cause.message);
+  if (!key) return failure;
   return new ProviderRuntimeFailure({
-    cause: new Error(sourceText("error.provider.windowsBlockedUpdate", { provider: agentProviderName(runtime) }), {
-      cause,
-    }),
+    cause: new Error(sourceText(key, { provider: agentProviderName(runtime) }), { cause }),
   });
 }
 
+function keptVersionKey(message: string) {
+  if (message === sourceText("error.provider.windowsBlocked")) return "error.provider.windowsBlockedUpdate";
+  if (message === sourceText("error.provider.programRefused")) return "error.provider.programRefusedUpdate";
+  return null;
+}
+
+function programNotAllowedFailure(executable: string, failure: ProviderRuntimeFailure): ProviderRuntimeFailure {
+  const { cause } = failure;
+  if (process.platform === "win32" || !startWasDenied(executable, cause)) return failure;
+  return new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.programNotAllowed"), { cause }) });
+}
+
+function startWasDenied(executable: string, cause: unknown): boolean {
+  const code = errorCode(cause);
+  return (
+    (code === "EACCES" || code === "EPERM") &&
+    isDynamicRecord(cause) &&
+    cause.path === executable &&
+    isString(cause.syscall) &&
+    cause.syscall.includes("spawn")
+  );
+}
+
+const refusedProgramFailure = Effect.fn("ProviderRuntime.refusedProgramFailure")(function* (
+  runtime: ManagedRuntimeId,
+  executable: string,
+  failure: ProviderRuntimeFailure,
+) {
+  if (process.platform !== "linux" || isManagedToolRuntime(runtime)) return failure;
+  if (!systemRefusedProgram(executable, failure.cause) || !(yield* startsWithElfHeader(executable))) return failure;
+  return new ProviderRuntimeFailure({
+    cause: new Error(sourceText("error.provider.programRefused"), { cause: failure.cause }),
+  });
+});
+
+function systemRefusedProgram(executable: string, cause: unknown): boolean {
+  if (!(cause instanceof Error)) return false;
+  if (errorCode(cause) === "ENOEXEC") return true;
+  if (!("stderr" in cause) || !isString(cause.stderr) || !cause.stderr.startsWith(`${executable}: `)) return false;
+  const shellOutput = cause.stderr.slice(executable.length + 2);
+  return SHELL_SCRIPT_LINE.test(shellOutput) || shellOutput.startsWith(`${executable}: cannot execute binary file`);
+}
+
+const startsWithElfHeader = Effect.fn("ProviderRuntime.startsWithElfHeader")(function* (path: string) {
+  const header = yield* runtimeIO(async () => {
+    const file = await open(path, "r");
+    try {
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(ELF_HEADER.length), 0, ELF_HEADER.length, 0);
+      return buffer.subarray(0, bytesRead);
+    } finally {
+      await file.close();
+    }
+  }).pipe(Effect.catch(() => Effect.succeed(Buffer.alloc(0))));
+  return header.equals(ELF_HEADER);
+});
+
 function diskFullFailure(failure: ProviderRuntimeFailure): ProviderRuntimeFailure {
   const { cause } = failure;
-  const diskFull = (error: unknown, depth: number): boolean =>
-    error instanceof Error &&
-    (errorCode(error) === "ENOSPC" ||
-      errorCode(error) === "EDQUOT" ||
-      DISK_FULL_OUTPUT.test(error.message) ||
-      ("stderr" in error && typeof error.stderr === "string" && DISK_FULL_OUTPUT.test(error.stderr)) ||
-      (depth < 3 && diskFull(error.cause, depth + 1)));
-  if (!diskFull(cause, 0)) return failure;
-  return new ProviderRuntimeFailure({ cause: new Error(sourceText("error.provider.diskSpace"), { cause }) });
+  const key = diskFullKey(cause);
+  return key ? new ProviderRuntimeFailure({ cause: new Error(sourceText(key), { cause }) }) : failure;
+}
+
+function diskFullKey(error: unknown, depth = 0): "error.provider.storageLimit" | "error.provider.diskSpace" | null {
+  if (!(error instanceof Error)) return null;
+  if (
+    errorCode(error) === "EDQUOT" ||
+    ("errno" in error && error.errno === -constants.errno.EDQUOT) ||
+    outputMatches(error, STORAGE_LIMIT_OUTPUT)
+  )
+    return "error.provider.storageLimit";
+  if (errorCode(error) === "ENOSPC" || outputMatches(error, DISK_FULL_OUTPUT)) return "error.provider.diskSpace";
+  return depth < 3 ? diskFullKey(error.cause, depth + 1) : null;
+}
+
+function outputMatches(error: Error, pattern: RegExp): boolean {
+  return pattern.test(error.message) || ("stderr" in error && isString(error.stderr) && pattern.test(error.stderr));
 }
 
 const VERIFICATION_RECORD_LAYOUT = 1;
@@ -2438,7 +2570,10 @@ function withoutHome(text: string): string {
 }
 
 function unexplainedFailureText(stage: RuntimeTaskStage): string {
-  if (stage === "verify" || stage === "install") return sourceText("error.provider.runtimeInstallFailed");
+  if (stage === "verify" || stage === "install")
+    return sourceText(
+      process.platform === "win32" ? "error.provider.runtimeInstallFailed" : "error.provider.runtimeFilesNotInstalled",
+    );
   if (stage === "activate") return sourceText("error.provider.runtimeSetupFailed");
   return sourceText("status.provider.downloadFailed");
 }
@@ -2454,13 +2589,17 @@ function requestFailure(url: string, error: unknown): ProviderRuntimeFailure {
 
 function isTransientRequestError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  if (error.name === "TimeoutError") return true;
+  if (error.name === "TimeoutError" || TRANSIENT_NETWORK_CODES.has(chromiumNetworkCode(error) ?? "")) return true;
   const cause = error.cause;
   return (
     error.name === "TypeError" &&
     cause instanceof Error &&
     (cause.name === "TimeoutError" || TRANSIENT_NETWORK_CODES.has(errorCode(cause) ?? ""))
   );
+}
+
+function chromiumNetworkCode(error: Error): string | null {
+  return /^net::(ERR_[A-Z0-9_]+)$/u.exec(error.message)?.[1] ?? null;
 }
 
 function smallFileTimeout(): DOMException {

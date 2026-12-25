@@ -110,11 +110,13 @@ export const messages = {
   "composer.suggestion.description": "Mensagem sugerida: {text}. Pressione Tab para usá-la ou Esc para removê-la.",
   "composer.add.label": "Adicionar ao comando",
   "composer.add.files": "Anexar arquivos",
+  "composer.add.tooltip": "Anexar arquivos e mais",
   "composer.add.teach": "Ensinar uma tarefa",
   "composer.add.skill": "Usar habilidade",
   "composer.upload.cancel": "Cancelar o envio",
   "composer.upload.uploading": "Enviando {name}",
   "composer.upload.progress": "{sent} de {total}",
+  "composer.upload.stalled": "Sem progresso. Verifique a conexão.",
   "composer.upload.failed": "Falha no envio",
   "composer.upload.retry": "Tentar {name} de novo",
   "composer.voice.progress": "Baixando modelo de voz, {progress}%",
@@ -123,7 +125,7 @@ export const messages = {
   "composer.voice.limitReached": "A gravação parou no limite de 10 minutos. O que você disse está na mensagem.",
   "composer.voice.microphoneStopped": "O microfone parou. O que você disse até aquele momento está na mensagem.",
   "composer.voice.languageNotice":
-    "O ditado detecta sozinho o idioma, entre 25 idiomas europeus como o inglês. Para outro idioma, ou quando suas palavras saem no idioma errado, use um modelo maior ({size}). O texto então aparece depois que você para.",
+    "O ditado detecta sozinho o idioma, entre 25 idiomas europeus como o inglês. Para outro idioma, ou quando suas palavras saem no idioma errado, escolha seu idioma. O ditado então usa um modelo maior ({size}), e o texto aparece depois que você para.",
   "composer.voice.languageNotice.action": "Falo outro idioma",
   "composer.send.saveQueued": "Salvar a mensagem da fila",
   "composer.send.voice": "Enviar a mensagem de voz",
@@ -158,6 +160,8 @@ export const messages = {
   "composer.voice.prepareFailed": "Falha ao preparar o modelo de voz. Tente de novo.",
   "composer.voice.noSpeechRecorded": "Não foi gravada nenhuma fala.",
   "composer.voice.noSpeechDetected": "Não foi detectada nenhuma fala.",
+  "composer.voice.otherLanguageOffer":
+    "O ditado conhece 25 idiomas europeus, como o inglês. Se você falou outro idioma, selecione-o. O ditado então usa um modelo maior ({size}).",
   "composer.voice.transcriptTooShort": "Só uma pequena parte desta gravação foi transcrita.",
   "composer.voice.silentMicrophone": "O microfone “{microphone}” não enviou som.",
   "composer.voice.silentMicrophoneUnnamed": "O microfone não enviou som.",
@@ -167,6 +171,7 @@ export const messages = {
     "Abra Configurações → Sistema → Som e escolha seu microfone em Entrada.",
   "composer.voice.silentMicrophoneHelp.linux":
     "Abra as configurações de som do computador e escolha seu microfone como dispositivo de entrada.",
+  "composer.voice.dictationFailed": "Não foi possível iniciar o ditado.",
   "composer.voice.readFailed": "Não foi possível ler a resposta em voz alta.",
   "composer.voice.languageUnsupported":
     "Não foi possível ler a resposta em voz alta. Este idioma ainda não está disponível.",

@@ -91,7 +91,7 @@ function tone(count: number, sampleRate: number): Int16Array {
 
 const GROQ_PATH = "/groq/openai/v1";
 const requests: ServerRequest[] = [];
-let echoPrompt = false;
+let transcriptFor: ((prompt: string) => string) | null = null;
 const fake = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -136,6 +136,7 @@ const fake = Bun.serve({
       entry.body = {
         model: form.get("model"),
         language: form.get("language"),
+        languages: form.getAll("languages[]"),
         prompt: form.get("prompt"),
         responseFormat: form.get("response_format"),
         fileName: file instanceof File ? file.name : null,
@@ -144,7 +145,7 @@ const fake = Bun.serve({
         riff: file instanceof File ? new TextDecoder().decode((await file.arrayBuffer()).slice(0, 4)) : null,
       };
       const prompt = form.get("prompt");
-      return Response.json({ text: echoPrompt && isString(prompt) ? prompt : ` ${TRANSCRIPT} ` });
+      return Response.json({ text: transcriptFor && isString(prompt) ? transcriptFor(prompt) : ` ${TRANSCRIPT} ` });
     }
     if (request.method === "POST" && url.pathname === "/v1/audio/speech") {
       entry.body = await request.json();
@@ -468,23 +469,91 @@ try {
     const automatic = await transcribeAs(AUTOMATIC_VOICE_LANGUAGE);
     check(
       "automatic language sends no language and no prompt",
-      automatic.form?.language === null && automatic.form.prompt === null,
+      automatic.form?.language === null &&
+        Array.isArray(automatic.form.languages) &&
+        automatic.form.languages.length === 0 &&
+        automatic.form.prompt === null,
       automatic,
     );
     const polish = await transcribeAs("pl");
     check(
       "a dictation language sends a punctuated prompt in that language",
       polish.form?.language === "pl" &&
+        Array.isArray(polish.form.languages) &&
+        polish.form.languages.length === 0 &&
         isString(polish.form.prompt) &&
         /[,.]/u.test(polish.form.prompt) &&
         polish.text === TRANSCRIPT,
       polish,
     );
-    echoPrompt = true;
+    transcriptFor = (prompt) => prompt;
     const echoed = await transcribeAs("pl");
     check("a transcript that only repeats the prompt is dropped", echoed.text === "", echoed);
+    const speech = "Bom dia a todos. O orçamento está pronto.";
+    transcriptFor = (prompt) => `${speech} ${prompt}`;
+    const appended = await transcribeAs("pt");
+    check("a prompt that is repeated after real speech is removed", appended.text === speech, appended);
+    transcriptFor = () =>
+      `${speech} A terceira parte precisa de mais tempo, por isso podemos falar sobre ela na sexta-feira.`;
+    const changed = await transcribeAs("pt");
+    check("a prompt sentence with a changed word is removed after real speech", changed.text === speech, changed);
+    const similar = `${speech} A segunda parte precisa de mais tempo, por isso podemos falar sobre o orçamento na segunda-feira.`;
+    transcriptFor = () => similar;
+    const kept = await transcribeAs("pt");
+    check("real speech that is similar to the prompt stays", kept.text === similar, kept);
+    const whole = "Vou ler o relatório amanhã à noite, e depois envio as notas.";
+    transcriptFor = () => whole;
+    const alone = await transcribeAs("pt");
+    check("a whole message that is almost a prompt sentence stays", alone.text === whole, alone);
+    transcriptFor = null;
+    assert.ok(saved);
+    const routes = saved.routes;
+    const selectModel = (transcriptionModel: string) =>
+      page.evaluate((server) => window.openbot.voice.setServer({ server }), {
+        address,
+        apiKey: null,
+        routes: { ...routes, transcriptionModel },
+      });
+    for (const id of ["gpt-transcribe", "openai/gpt-transcribe-2026-11-18"]) {
+      await selectModel(id);
+      const { form } = await transcribeAs("es");
+      check(
+        `${id} sends only the Spanish language list and keeps the prompt`,
+        form?.model === id &&
+          form.language === null &&
+          Array.isArray(form.languages) &&
+          form.languages.length === 1 &&
+          form.languages[0] === "es" &&
+          isString(form.prompt),
+        form,
+      );
+    }
+    const javanese = await transcribeAs("jw");
+    check(
+      "GPT-Transcribe gets the ISO code for Javanese",
+      javanese.form?.language === null &&
+        Array.isArray(javanese.form.languages) &&
+        javanese.form.languages.length === 1 &&
+        javanese.form.languages[0] === "jv",
+      javanese.form,
+    );
+    const { form } = await transcribeAs(AUTOMATIC_VOICE_LANGUAGE);
+    check(
+      "GPT-Transcribe with automatic detection sends no language or prompt",
+      form?.language === null && Array.isArray(form.languages) && form.languages.length === 0 && form.prompt === null,
+      form,
+    );
+    await selectModel(TRANSCRIPTION_MODEL);
+    const whisperJavanese = await transcribeAs("jw");
+    check(
+      "Whisper keeps its own code for Javanese",
+      whisperJavanese.form?.language === "jw" &&
+        Array.isArray(whisperJavanese.form.languages) &&
+        whisperJavanese.form.languages.length === 0,
+      whisperJavanese.form,
+    );
   } finally {
-    echoPrompt = false;
+    transcriptFor = null;
     await page.evaluate((settings) => window.openbot.voice.setSettings(settings), savedVoice);
   }
   const beforePreparation = requests.length;

@@ -103,7 +103,7 @@ const context = createSimpleContext({
         agents: agentList,
         hostName: () =>
           (target() ?? onePasswordTarget() ?? bitwardenTarget() ?? whatsappTarget() ?? passwordManagersTarget())?.name,
-        serverId: () => target()?.id,
+        serverId: () => (target() ?? whatsappTarget())?.id,
         openLink,
       };
       const github = hostGitHubConnectorPort(() => target()?.id);
@@ -120,7 +120,11 @@ const context = createSimpleContext({
           onePassword: () => onePassword,
           bitwarden: () => bitwarden,
           passwordManagers: () => passwordManagers,
-          messaging: hostMessagingApi(() => target()?.id),
+          messaging: hostMessagingApi(
+            () => target()?.id,
+            () => window.openbot.messaging,
+            (link) => window.openbot.messaging.finishMessagingInstall({ link }),
+          ),
           whatsapp: () => whatsapp,
           whatsappAgent,
         },

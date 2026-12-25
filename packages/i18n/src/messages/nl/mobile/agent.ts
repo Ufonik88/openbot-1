@@ -294,9 +294,18 @@ export const messages = {
   "mobile.agent.record.lateMonthDay": "Maanden zonder dag {day} worden overgeslagen.",
   "mobile.agent.record.cronHint":
     "Vijf velden: minuut, uur, dag van de maand, maand en weekdag. Zo draait 0 9 * * 1-5 om 9:00 op werkdagen.",
-  "mobile.agent.record.intervalMinutes": "Elke {amount} minuten",
-  "mobile.agent.record.intervalHours": "Elke {amount} uur",
-  "mobile.agent.record.intervalDays": "Elke {amount} dagen",
+  "mobile.agent.record.intervalMinutes": {
+    one: "Elke minuut",
+    other: "Elke {count} minuten",
+  },
+  "mobile.agent.record.intervalHours": {
+    one: "Elk uur",
+    other: "Elke {count} uur",
+  },
+  "mobile.agent.record.intervalDays": {
+    one: "Elke dag",
+    other: "Elke {count} dagen",
+  },
   "mobile.agent.record.intervalFirstRun": "Eerste run: {start}",
   "mobile.agent.record.intervalStarted": "Gestart: {start}",
   "mobile.agent.record.problem.invalidDate": "Deze maand heeft deze dag niet.",
@@ -361,6 +370,8 @@ export const messages = {
   "mobile.agent.runtime.accountApiKeyNumbered": "API-sleutel {number}",
   "mobile.agent.runtime.accountApiKey": "API-sleutel",
   "mobile.agent.runtime.accountUnsupported": "Deze host kan het agentaccount niet wijzigen vanaf een extern apparaat.",
+  "mobile.agent.record.model.agent": "Zelfde als agent ({model}, {effort})",
+  "mobile.agent.record.model.own": "Ander model",
   "mobile.agent.runtime.model": "Model",
   "mobile.agent.runtime.reasoning": "Redeneren",
   "mobile.agent.runtime.effort.none": "Geen",
@@ -396,7 +407,7 @@ export const messages = {
     "Turbomodus staat aan voor deze host, dus elke agent keurt automatisch goed.",
   "mobile.agent.access.workspaceNote": "De agent werkt in zijn werkruimte en de gedeelde map op de host.",
   "mobile.agent.access.askNote":
-    "De agent vraagt het je voordat hij een OpenBot-tool gebruikt of een site publiceert, en als zijn aanbieder om goedkeuring vraagt.",
+    "De agent vraagt het je vóór gevoelige acties, zoals een site publiceren, en als zijn aanbieder om goedkeuring vraagt.",
   "mobile.agent.access.fullNote": "De agent handelt zonder te vragen, behalve bij vragen die hij aan jou stelt.",
   "mobile.agent.access.fullTitle": "Deze agent volledige toegang geven?",
   "mobile.agent.access.askTitle": "Deze agent buiten zijn werkruimte laten werken?",
@@ -423,7 +434,12 @@ export const messages = {
     "Als {model} de gebruikslimiet bereikt voordat {name} begint te schrijven, vraagt {name} je welk model het moet gebruiken.",
   "mobile.agent.backupModels.introAutomatic":
     "Als {model} de gebruiks- of uitgavenlimiet bereikt, schakelt {name} over op het eerste beschikbare model in de volgorde. {name} kan ook overschakelen als {model} een fout van de aanbieder geeft.",
+  "mobile.agent.backupModels.introLowUsage":
+    "Als {model} nog {percent} of minder van een gebruikslimiet over heeft, begint {name} het volgende bericht met het eerste beschikbare model in de volgorde. Na de reset gaat {name} terug naar {model}. {name} kan ook overschakelen als {model} een fout van de aanbieder geeft.",
   "mobile.agent.backupModels.ask": "Vragen voor overschakelen",
+  "mobile.agent.backupModels.switchAt": "Overschakelen bij",
+  "mobile.agent.backupModels.switchAtLimit": "Bij de limiet",
+  "mobile.agent.backupModels.switchAtPercent": "{percent} over",
   "mobile.agent.backupModels.order": "Volgorde",
   "mobile.agent.backupModels.empty": "Geen volgorde ingesteld. {name} biedt elk beschikbaar model aan.",
   "mobile.agent.backupModels.add": "Reservemodel toevoegen",
@@ -441,7 +457,7 @@ export const messages = {
     "Als een gebruikslimiet {name} stopt nadat het werk is begonnen, gaat {name} met hetzelfde werk verder op het eerste beschikbare model in de volgorde. Het gaat terug naar {model} als de limiet afloopt, of 10 minuten na een fout van de aanbieder.",
   "mobile.agent.busyMessage.label": "Tijdens werk",
   "mobile.agent.busyMessage.footer":
-    "Wat een bericht van jou of een andere agent doet als het binnenkomt terwijl de agent werkt. Wachtrij bewaart het tot de beurt eindigt. Bijsturen geeft het tijdens de beurt aan de agent.",
+    "Wat een bericht van jou of een andere agent doet als het binnenkomt terwijl de agent werkt. Wachtrij bewaart het tot de beurt eindigt. Bijsturen geeft het tijdens de beurt aan de agent. Terwijl de agent aan een verzoek van een andere agent werkt, wacht je bericht in de wachtrij.",
   "mobile.agent.busyMessage.queue": "Wachtrij",
   "mobile.agent.busyMessage.steer": "Bijsturen",
   "mobile.agent.busyMessage.hostDefaultQueue": "Hoststandaard (Wachtrij)",
@@ -599,7 +615,10 @@ export const messages = {
   "mobile.agent.usage.tokenCount": "{tokens} tokens",
   "mobile.agent.usage.noDailyCost": "Geen dagelijkse kostenschattingen beschikbaar in deze periode.",
   "mobile.agent.usage.noDailyTokens": "Geen dagelijks tokengebruik vastgelegd in deze periode.",
-  "mobile.agent.usage.selectedDay": "{date} · {tokens} tokens · {cost} · {sessions} sessies",
+  "mobile.agent.usage.selectedDay": {
+    one: "{date} · {tokens} tokens · {cost} · {sessions} sessie",
+    other: "{date} · {tokens} tokens · {cost} · {sessions} sessies",
+  },
   "mobile.agent.usage.selectDay": "Kies een dag om de totalen te zien.",
   "mobile.agent.usage.tryOtherRange": "Probeer een andere periode om eerdere activiteit te zien.",
   "mobile.agent.usage.activity": "Activiteit",
