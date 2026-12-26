@@ -4,7 +4,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { AGENT_PROVIDERS, type AgentEvent, DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
+import { isDeepStrictEqual } from "node:util";
+import {
+  AGENT_PROVIDERS,
+  type AgentEvent,
+  accountModelSpeed,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
+} from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
@@ -50,6 +56,8 @@ const MEMBER_MODEL = "gpt-6-terra";
 const HELD_MODEL = "gpt-6-nova";
 const ROUTED_MODEL = "gpt-6-vega";
 const BACKUP_MODEL = "gpt-6-astra";
+const LIMITED_MODEL = "gpt-6-orion";
+const PLAN_LIMIT_TEXT = "You've hit your usage limit. Upgrade to Pro, or try again later.";
 const CATALOG = [
   { model: "gpt-6-luna", displayName: "GPT-6 Luna" },
   { model: BACKED_MODEL, displayName: "GPT-6 Sol" },
@@ -57,7 +65,16 @@ const CATALOG = [
   { model: HELD_MODEL, displayName: "GPT-6 Nova" },
   { model: ROUTED_MODEL, displayName: "GPT-6 Vega" },
   { model: BACKUP_MODEL, displayName: "GPT-6 Astra" },
+  { model: LIMITED_MODEL, displayName: "GPT-6 Orion" },
 ];
+const FAST_TIER = { id: "priority", name: "Fast" };
+const ULTRAFAST_TIER = { id: "ultrafast", name: "Ultrafast" };
+const catalogWithSpeeds = (serviceTiers: { id: string; name: string }[]) =>
+  CATALOG.map((item) => (item.model === BACKED_MODEL ? { ...item, serviceTiers } : item));
+const ACCOUNT_CATALOGS = {
+  default: catalogWithSpeeds([FAST_TIER]),
+  second: catalogWithSpeeds([FAST_TIER, ULTRAFAST_TIER]),
+};
 
 const FAKE_CODEX = `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync } = require("node:fs");
@@ -96,7 +113,7 @@ const answer = (message) => {
     case "initialize": return write({ id: message.id, result: {} });
     case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: account + "@example.com" } } });
     case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: weeklyWindow() }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: ${JSON.stringify(CATALOG)} } });
+    case "model/list": return write({ id: message.id, result: { data: ${JSON.stringify(ACCOUNT_CATALOGS)}[account] } });
     case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
     case "config/read": return write({ id: message.id, result: config });
     case "config/batchWrite": return write({ id: message.id, result: {} });
@@ -118,7 +135,7 @@ const answer = (message) => {
         if (empty) {
           const error = params.model === ${JSON.stringify(MEMBER_MODEL)}
             ? { message: ${JSON.stringify(MEMBER_CREDITS_TEXT)} }
-            : { message: ${JSON.stringify(CREDITS_TEXT)}, codexErrorInfo: "usageLimitExceeded" };
+            : { message: params.model === ${JSON.stringify(LIMITED_MODEL)} ? ${JSON.stringify(PLAN_LIMIT_TEXT)} : ${JSON.stringify(CREDITS_TEXT)}, codexErrorInfo: "usageLimitExceeded" };
           write({ method: "error", params: { threadId: params.threadId, turnId, error, willRetry: false } });
           const fail = () => write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error } } });
           if (params.model !== ${JSON.stringify(HELD_MODEL)}) return fail();
@@ -327,6 +344,23 @@ const namesChatGptOnly = (result: CaseResult) =>
 try {
   await runCauseEffect(agents.initialize());
 
+  const codexAccounts = () => agents.getStatus().providers?.find((row) => row.id === "codex")?.accounts;
+  await waitFor("the model list of the second account", () => codexAccounts()?.some((account) => account.models));
+  const sharedModel = agents.listModels().find((model) => model.provider === "codex" && model.id === BACKED_MODEL);
+  const speeds = [DEFAULT_PROVIDER_ACCOUNT_ID, second.id].map((id) =>
+    accountModelSpeed(codexAccounts(), id, BACKED_MODEL),
+  );
+  pass(
+    "the second account has its own Ultrafast speed for a model that the first account serves without it",
+    sharedModel?.fastServiceTier === FAST_TIER.id &&
+      sharedModel.ultrafastServiceTier === undefined &&
+      isDeepStrictEqual(speeds, [
+        undefined,
+        { id: BACKED_MODEL, fastServiceTier: FAST_TIER.id, ultrafastServiceTier: ULTRAFAST_TIER.id },
+      ]),
+    { sharedModel, speeds },
+  );
+
   const withRoom = () => agents.getRuntimeSnapshot().agentsWithPoolRoom ?? [];
   const announced = () => {
     const last = events.findLast((event) => event.type === "runtime-snapshot");
@@ -505,6 +539,57 @@ try {
     pooledResult,
   );
   pass("The chat does not show the credits text after the move", !showsCreditsText(pooledResult), pooledResult);
+
+  const ownModel = {
+    provider: "codex" as const,
+    model: LIMITED_MODEL,
+    providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID,
+  };
+  const owner = await create("Owner");
+  const { id: routineId } = agents.createRoutine({
+    agentId: owner,
+    name: "Build check",
+    instruction: `${MARK} Please check the build.`,
+    active: true,
+    timezone: "UTC",
+    schedule: { kind: "daily", time: "03:00" },
+  });
+  agents.setRoutineModel({ agentId: owner, routineId, model: ownModel });
+  await readUsage(0, 97);
+  const { id: taskId } = await runCauseEffect(
+    agents.startTask({ agentId: owner, text: "Please check the build.", model: ownModel }),
+  );
+  await waitFor("the first thread turn", () => idle(owner));
+  await readUsage(100, 97);
+  writeFileSync(emptyAccountFile, "default");
+  const answeredBySecond = (since: number) =>
+    turnLogs()
+      .slice(since)
+      .some((turn) => turn.marked && turn.account === "second" && !turn.empty);
+  const beforeRoutine = turnLogs().length;
+  const { id: runId } = await runCauseEffect(agents.testRoutine({ agentId: owner, routineId }));
+  await waitFor(
+    "the routine run on the account near its limit",
+    () =>
+      agents.listRoutineRuns({ agentId: owner, routineId, limit: 5 }).find((run) => run.id === runId)?.status ===
+      "succeeded",
+  );
+  const routineTurns = turnLogs().slice(beforeRoutine);
+  pass(
+    "A routine with its own model leaves a spent account for a pooled account near its limit",
+    routineTurns.some((turn) => turn.account === "default" && turn.empty) && answeredBySecond(beforeRoutine),
+    routineTurns,
+  );
+  const beforeThread = turnLogs().length;
+  await runCauseEffect(agents.sendMessage({ agentId: owner, taskId, text: `${MARK} Please check the build again.` }));
+  await waitFor("the next thread turn on the account near its limit", () => answeredBySecond(beforeThread));
+  pass(
+    "A thread with its own model continues on the pooled account near its limit while its own account is spent",
+    turnLogs()
+      .slice(beforeThread)
+      .every((turn) => !turn.empty),
+    turnLogs().slice(beforeThread),
+  );
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

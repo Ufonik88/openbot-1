@@ -91,7 +91,7 @@ const browser: AgentBrowserHost = {
   agentTab: () => null,
 };
 
-const sent: { method: TelegramCallMethod; text: string }[] = [];
+const sent: string[] = [];
 let nextMessageId = 900;
 let refuseNextPost = false;
 const UPGRADED_CHAT = "-4567890";
@@ -159,7 +159,7 @@ const ingress: MessagingIngress = {
           new MessagingAdapterError({ cause: new TelegramCallError(400, "Bad Request: chat not found", null) }),
         );
       }
-      sent.push({ method, text: "text" in params ? (params.text ?? "") : "" });
+      sent.push("text" in params ? (params.text ?? "") : "");
       nextMessageId += 1;
       return Effect.succeed({ messageId: nextMessageId });
     },
@@ -170,13 +170,16 @@ const ingress: MessagingIngress = {
         writeFileSync(destination, `content of ${fileToken}`, { mode: 0o600 });
         return Effect.void;
       }),
-    upload: (uploadToken) => upgradedChat(uploadToken),
+    upload: (uploadToken) => {
+      if (upgraded.has(uploadToken)) return upgradedChat(uploadToken);
+      nextMessageId += 1;
+      return Effect.succeed(nextMessageId);
+    },
   },
 };
 
 const values = new Map<string, Record<string, string>>();
 const credentials: MessagingCredentials = {
-  keys: () => [...values.keys()],
   status: (connectionId) => (values.has(connectionId) ? "saved" : "missing"),
   get: (connectionId) => values.get(connectionId) ?? null,
   set: (connectionId, value) => Effect.sync(() => void values.set(connectionId, value)),
@@ -274,7 +277,7 @@ async function linkGroup(threads: MessagingThreads, chatId: string): Promise<str
 async function stopped(messaging: MessagingService, chatId: string): Promise<void> {
   const deadline = Date.now() + 5_000;
   const state = () =>
-    messaging.telegramOverview().connections.find((connection) => connection.workspaceId === chatId)?.state;
+    messaging.overview("telegram").connections.find((connection) => connection.workspaceId === chatId)?.state;
   while (state() !== "removed") {
     assert.ok(Date.now() < deadline, `The old chat ${chatId} still shows ${state()}.`);
     await new Promise((wake) => setImmediate(wake));
@@ -283,7 +286,51 @@ async function stopped(messaging: MessagingService, chatId: string): Promise<voi
 
 const connectionOf = (threads: MessagingThreads) => threads.store.connections()[0]?.connectionId ?? "";
 
+const WORD_JOINER = String.fromCodePoint(0x2060);
+
+async function statusPostHtml(text: string): Promise<string> {
+  const adapter = telegramDriver({ ingress }).createAdapter(
+    { botId: BOT, chatId: CHAT, botUsername: BOT_USERNAME, chatTitle: "E2E group" },
+    { connectionId: "telegram-status-post-e2e", rateLimited: () => {} },
+  );
+  await runCauseEffect(adapter.post({ platformChannelId: CHAT, replyThreadId: null }, { text }));
+  return sent.at(-1) ?? "";
+}
+
 try {
+  await step("a status post names this bot as a live mention and keeps other handles inert", async () => {
+    const notice = await statusPostHtml(
+      sourceTranslateFor("en")("status.messaging.telegramLinked", { bot: `@${BOT_USERNAME}` }),
+    );
+    assert.ok(notice.includes(`Mention @${BOT_USERNAME} `), "The bot handle in the connect notice is not live.");
+    const html = await statusPostHtml(
+      "Ask @OpenBot_E2E_bot, not @openbot_e2e_botx, @alice_bob or a@openbot_e2e_bot.com",
+    );
+    assert.ok(html.includes("Ask @OpenBot_E2E_bot,"), "The bot handle in another letter case is not live.");
+    assert.ok(html.includes(`@${WORD_JOINER}openbot_e2e_botx`), "A longer handle became live.");
+    assert.ok(html.includes(`@${WORD_JOINER}alice_bob`), "Another handle became live.");
+    assert.ok(html.includes(`a@${WORD_JOINER}openbot_e2e_bot.com`), "An email address became live.");
+    return { notice, html };
+  });
+
+  await step("a status post keeps a formatted longer handle inert and code as it was", async () => {
+    const code = `rm file-@${WORD_JOINER}openbot_e2e_bot.txt`;
+    const html = await statusPostHtml(
+      `Ask @openbot_e2e_bot**x** or **a**@openbot_e2e_bot, run \`${code}\`\n\`\`\`\n${code}\n\`\`\``,
+    );
+    assert.ok(html.includes(`@${WORD_JOINER}openbot_e2e_bot<b>x</b>`), "A formatted longer handle became live.");
+    assert.ok(html.includes(`</b>@${WORD_JOINER}openbot_e2e_bot,`), "A handle after a formatted word became live.");
+    assert.ok(html.includes(`<code>${code}</code>`), "Inline code was changed.");
+    assert.ok(html.includes(`<pre>${code}</pre>`), "A code block was changed.");
+    const joined = await statusPostHtml(
+      "Ask @openbot_e2e_bot[x](https://example.com), @openbot_e2e_bot`x`, `x`@openbot_e2e_bot or [x](https://example.com)@openbot_e2e_bot",
+    );
+    assert.equal(joined.split(WORD_JOINER).length - 1, 4, "A handle that a link or code makes longer became live.");
+    const apart = await statusPostHtml("[Docs](https://example.com) @openbot_e2e_bot `x` **@openbot_e2e_bot**");
+    assert.ok(!apart.includes(WORD_JOINER), "The bot handle next to a link, code or bold text is not live.");
+    return { html, joined, apart };
+  });
+
   await boot(async (threads) => {
     const connection = threads.store.ensureConnection("telegram", CHAT, "E2E group");
     threads.store.updateConnection(connection.connectionId, { enabled: true });
@@ -437,7 +484,7 @@ try {
         const before = sent.length;
         const posted = await call(threads, "messaging_post", { connection, place: CHAT, text });
         assert.ok(posted.success, JSON.stringify(posted.result));
-        const parts = sent.slice(before).map((message) => message.text);
+        const parts = sent.slice(before);
         assert.ok(parts.length > 1, "The long post is one message.");
         const arrived = parts.join("\n");
         assert.deepEqual(
@@ -532,7 +579,7 @@ try {
       });
       assert.match(String(other.result.error), /telegram_400/u);
       const states = messaging
-        .telegramOverview()
+        .overview("telegram")
         .connections.filter((connection) => [CHAT, NEW_CHAT_WITH_ID].includes(connection.workspaceId))
         .map((connection) => connection.state);
       assert.deepEqual(states, ["connected", "connected"]);
@@ -658,6 +705,29 @@ try {
         errors.push(String(answer.result.error));
       }
       return { errors };
+    });
+
+    await step("filesOf says that OpenBot sent a file, and not that the message has no files", async () => {
+      const clip = join(root, "clip.mp4");
+      writeFileSync(clip, "video");
+      const answers: DynamicRecord[] = [];
+      for (const text of ["New clip", undefined]) {
+        const posted = await call(threads, "messaging_post", { ...place(), files: [clip], ...(text ? { text } : {}) });
+        assert.ok(posted.success, JSON.stringify(posted.result));
+        const id = String(posted.result.messageId);
+        const shown = messagesOf((await read({})).result).find((message) => message.id === id);
+        assert.match(String(shown?.text), /Files: clip\.mp4$/u);
+        const answer = await read({ filesOf: id });
+        assert.equal(answer.success, false, JSON.stringify(answer.result));
+        assert.doesNotMatch(String(answer.result.error), /has no files/u);
+        assert.match(String(answer.result.error), /OpenBot sent the message.+Telegram accepted/u);
+        answers.push(answer.result);
+      }
+      const namesake = { from: { id: 6, is_bot: false, first_name: "OpenBot" }, text: "Files: clip.mp4" };
+      await runCauseEffect(messaging.deliver(FILES_CHAT, update(15, namesake)));
+      const person = await read({ filesOf: "15" });
+      assert.match(String(person.result.error), /has no files/u);
+      return { answers, person: person.result };
     });
 
     await step("a turn that answers a chat gets files of its own chat only", async () => {
