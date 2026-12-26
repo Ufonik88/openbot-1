@@ -520,7 +520,9 @@ function routineTurnAnswers(
       for (const { item } of rows) {
         if (item.type === "userMessage" && item.clientId && isHostNoteId(item.clientId)) continue;
         if (item.type === "userMessage" && typeof item.clientId === "string") {
-          const delivery = input.findDelivery(item.clientId)?.delivery;
+          const context = input.findDelivery(item.clientId);
+          const delivery = context?.delivery;
+          if (context?.waitClosed) waitClosed = true;
           prompts += 1;
           teammateUpdates &&= delivery !== undefined && teammateUpdate(delivery);
           const continuesQuietRun =

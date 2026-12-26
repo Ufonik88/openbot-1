@@ -618,6 +618,7 @@ export interface TurnHooks {
   newChatRequested(agentId: string): boolean;
   hasOpenWait(agentId: string, deliveryIds: readonly string[]): boolean;
   nextTurnWaits(client: AgentClient, externalThreadId: string, turnId: string): boolean;
+  continuesWait(deliveryId: string): boolean;
   continuesClosedWait(deliveryId: string): boolean;
   closeRoutineSession(externalThreadId: string, archive?: boolean): Effect.Effect<void>;
   forgetRoutineSource(sessionId: string): void;
@@ -895,7 +896,6 @@ export class TurnLifecycle {
   readonly #loopRestartTurns = new Set<string>();
   readonly #noUpdateTurns = new Set<string>();
   readonly #answeredBeforeNoUpdate = new Set<string>();
-  readonly #closedWaitTurns = new Set<string>();
   readonly #turnOutcomes = new Map<string, RoutineRunOutcome>();
   readonly #reportChecks = new Map<string, { taskId: string | null; stopped: boolean }>();
   readonly #turnPlanMarks = new Map<string, TurnPlanMark>();
@@ -1360,7 +1360,6 @@ export class TurnLifecycle {
     this.#runningTurns.clear();
     this.#noUpdateTurns.clear();
     this.#answeredBeforeNoUpdate.clear();
-    this.#closedWaitTurns.clear();
     this.#turnOutcomes.clear();
     this.#reportChecks.clear();
     this.#turnPlanMarks.clear();
@@ -2645,8 +2644,8 @@ export class TurnLifecycle {
     return (
       deliveries.length > 0 &&
       deliveries.every(
-        ({ delivery, resumeAfterUsageLimit }) =>
-          resumeAfterUsageLimit === undefined && this.#hooks.continuesClosedWait(delivery.id),
+        ({ delivery, resumeAfterUsageLimit, waitClosed }) =>
+          resumeAfterUsageLimit === undefined && !waitClosed && this.#hooks.continuesClosedWait(delivery.id),
       )
     );
   }
@@ -4817,7 +4816,6 @@ export class TurnLifecycle {
     channelRun = false,
   ): "quiet" | "shown" | "unanswered" | "wait-closed" | null {
     if (this.#questionedFailures.has(turnId)) return "shown";
-    if (this.#closedWaitTurns.has(turnId)) return "wait-closed";
     if (channelRun) {
       this.#quietChannelTurns.add(turnId);
       if (this.#reportedFailures.has(turnId)) return "shown";
@@ -4825,6 +4823,7 @@ export class TurnLifecycle {
       return "quiet";
     }
     const deliveries = this.#mailbox.findDeliveriesByTurn(agentId, turnId);
+    if (deliveries.some(({ waitClosed }) => waitClosed)) return "wait-closed";
     const running = this.#runningTurns.get(turnId);
     if (
       this.#continuesQuietTurns(running?.continues, deliveries) ||
@@ -4861,7 +4860,7 @@ export class TurnLifecycle {
       .findDeliveriesByTurn(agentId, turnId)
       .some(({ delivery }) => delivery.id === wakeDeliveryId);
     if (!wokeTurn) return null;
-    this.#closedWaitTurns.add(turnId);
+    this.#mailbox.noteClosedWait(wakeDeliveryId);
     if (this.#quietStops.has(turnId) || !this.#noUpdateTurns.delete(turnId)) return null;
     this.#answeredBeforeNoUpdate.delete(turnId);
     this.#clearQuietEnd(turnId);
@@ -5085,12 +5084,15 @@ export class TurnLifecycle {
     answered: (delivery: QueueDelivery) => boolean = () => false,
   ): boolean {
     const publicThreadId = threadId === null ? null : this.#conversation.publicThreadId(agentId, threadId);
+    const quietWake = ({ id }: QueueDelivery) => noUpdateCalled && this.#hooks.continuesWait(id);
     return (
       deliveries.length > 0 &&
       (!this.#conversation.isExecutionThread(publicThreadId) ||
-        (publicThreadId !== null && this.#hooks.isRoutineThread(publicThreadId))) &&
+        (publicThreadId !== null && this.#hooks.isRoutineThread(publicThreadId)) ||
+        deliveries.every(({ delivery }) => quietWake(delivery))) &&
       deliveries.every(
         ({ delivery }) =>
+          quietWake(delivery) ||
           (teammateRequest(delivery, this.#followsUpOwnAnswer) && answered(delivery)) ||
           this.#quietTeammateTurnDelivery(delivery) ||
           (delivery.sender.kind === "routine" && this.#hooks.quietRoutineDelivery(delivery.id)) ||
@@ -5203,7 +5205,6 @@ export class TurnLifecycle {
       this.#noUpdateSteps.delete(turnId);
       const noUpdateCalled = this.#noUpdateTurns.delete(turnId);
       const answeredBeforeNoUpdate = this.#answeredBeforeNoUpdate.delete(turnId);
-      this.#closedWaitTurns.delete(turnId);
       const taskStarted = this.#taskStartTurns.delete(turnId);
       const planMark = this.#turnPlanMarks.get(turnId);
       this.#turnPlanMarks.delete(turnId);
@@ -6780,7 +6781,6 @@ export class TurnLifecycle {
     this.#compactionRefusedTurns.delete(turnId);
     this.#noUpdateTurns.delete(turnId);
     this.#answeredBeforeNoUpdate.delete(turnId);
-    this.#closedWaitTurns.delete(turnId);
     this.#taskStartTurns.delete(turnId);
   }
 

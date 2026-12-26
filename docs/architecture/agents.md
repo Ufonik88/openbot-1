@@ -1114,6 +1114,11 @@ When the agent closes a wait that its own turn woke, the request needs an answer
 nothing to report. The run prompt says so, and `TurnLifecycle.wokenWaitClosed` enforces it: `routine_no_update` then answers
 `shown`, and a `close_wait` after an accepted `routine_no_update` takes the quiet end back. A turn that leaves the
 wait open can end quietly. After a restart, the history import keeps an answer that the chat showed (#40777).
+The message that continues a wait in its own chat, apart from the run, can also end with `routine_no_update` while
+the wait stays open, for example when the event belongs to other work (#40856). This applies in the main chat and in
+a side thread, and the prompt of the message says so. A wait that closed before the turn, or that the user cancelled,
+still permits a quiet end. The stored delivery keeps that the agent closed its wait (`waitClosed`), so a turn that
+continues it after a usage limit or on a backup model still asks for the answer.
 
 `ThreadLifecycle.ensureThread` saves one provider session for each routine thread. Runs and
 user replies in that thread share the session. Archiving the thread keeps the session binding.
