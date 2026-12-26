@@ -10392,7 +10392,8 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
     if (!agent) return null;
     const run = this.#laneRunAgent(agent, this.#mailbox.taskIdForDelivery(deliveryId));
     const provider = providerForAgent(run);
-    switch (this.#drain.laneHold(agentId, this.#mailbox.laneIdForDelivery(deliveryId))) {
+    const laneId = this.#mailbox.laneIdForDelivery(deliveryId);
+    switch (this.#drain.laneHold(agentId, laneId)) {
       case "sign-in":
         return run === agent && this.#usageLimitMove(agentId, !this.#drain.waitsForMissingSignIn(agentId))
           ? null
@@ -10406,6 +10407,10 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
         const reached = this.#usageLimits.reachedLimit(usageLimitOf(agentModelChoice(run)), agentId);
         return reached && { reason: "usage-limit", provider, endsAt: reached.endsAt };
       }
+      case "machine":
+        return this.#mailbox.laneActive(agentId, laneId)
+          ? null
+          : { reason: "server-busy", lowMemory: !this.#memoryHold.mayDrain(agentId) };
       default:
         return null;
     }
