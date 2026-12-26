@@ -730,6 +730,24 @@ and its done or snooze state. A Google Calendar read uses the Google app allowan
 Clear closes the old items or all items, as done or dismissed. The host keeps them for one day, and the
 client offers Undo for one hour. Clear does not stop reviews that wait.
 
+The list has 80 places for open items and meetings, and a client reads 80 items. Released clients refuse
+a longer list. When all 80 places hold open items, a new item moves the oldest quiet open item to History
+as dismissed, where the user can reopen it (`makeRoom` in `src/backend/follow-ups/review.ts`). A quiet
+item has no date, or its date passed more than a day ago. It is not a meeting, a GitHub item, pinned,
+snoozed or edited, it has no active reply check, and in the last day it was not reopened and gave no
+alert. Items that Today cannot show move first. Up to 10 more of these move at the same time, so History
+has places for them. If no item can move, the host does not save the new item, `proactivity_items` says
+that the list is full, and the agent gets no permission to promise a check-in (#41356). The page shows
+its own notice when it counts 80 open items and meetings. Reopen makes room in the same way, and the host
+refuses it when no item can move. Undo of Clear restores the items that fit and keeps the others in
+History.
+
+The host keeps up to 160 closed items for 30 days, and the oldest one leaves first. History shows as many
+as fit in the 80 items that a client reads: the items closed in the last day, then the items that the
+host moved, then the others. A moved item that does not fit shows after the user closes other items. The
+saved record holds at most 80 items in `items`, so an older version can read it, and the others in
+`olderItems`.
+
 The `proactivity_items` tool (`src/backend/agent/proactivity-tools.ts`) lists, closes, dismisses and
 snoozes items from a chat. The primary agent gets the items of all agents of that person. Another
 agent gets its own items. The host refuses the tool in a shared chat and when Proactivity is off.
