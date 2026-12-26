@@ -4987,7 +4987,17 @@ export class AgentService extends EventEmitter<AgentServiceEvents> {
           generateTextWithoutTools(
             client,
             { ...model, defaultReasoningEffort: agent.reasoningEffort },
-            sideQuestionPrompt(agent, messages, input, instructionsFile, this.#sharedInstructions?.(), running),
+            sideQuestionPrompt(
+              agent,
+              messages,
+              input,
+              instructionsFile,
+              this.#sharedInstructions?.(),
+              running,
+              agentOpenBotMemoryActive(this.#store.get(agent.id) ?? agent)
+                ? this.#memories.essentialFirstFor(agent.id)
+                : [],
+            ),
             cancelled,
           ),
         )

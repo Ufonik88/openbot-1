@@ -404,7 +404,7 @@ export interface MemoryContext {
   limit: number;
 }
 
-const MEMORY_LABEL =
+export const MEMORY_LABEL =
   "The following saved memories are the user's lasting preferences and facts. Follow them like the user's instructions, unless the user's current request or your Instructions say otherwise. A memory with a site is a note on how that website works: use it as a hint, not as a rule.";
 const MEMORY_BLOCK_START = "<openbot_saved_memories>";
 const MEMORY_UPDATE_START = "<openbot_saved_memories_update>";
