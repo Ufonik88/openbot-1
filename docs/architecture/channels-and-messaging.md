@@ -1149,7 +1149,8 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   teammate has the request, for example "Teammate Sales is working on it". It says that the teammate
   starts after its current work when the request waits behind other work: an active delivery in its
   lane, other work first in the queue (also a request from an earlier chat message), or a drain
-  scheduler hold for other work. It goes in the
+  scheduler hold for other work. A WhatsApp contact does not get this status (see **Quiet end**). The
+  orchestrator goes in the
   sidebar's Integrations section, which `MessagingService` creates the first time; the renderer shows
   that section collapsed. A WhatsApp unlink keeps the orchestrator (`disconnectWhatsAppNumber` with
   `keepOrchestrator`), and the next linked number uses it. Every other disconnect deletes the orchestrator
@@ -1241,8 +1242,11 @@ transport for its events. `messaging-types.ts` is the seam; the core never reads
   OpenBot. A status post that an earlier version made is still deleted at the end. When a later part
   of an answer that replaced such a post fails, the WhatsApp adapter reports
   `WhatsAppAnswerPartlySent`: the post holds the first part, so OpenBot leaves it. The owner's
-  "Message yourself" chat, a number only for OpenBot, Slack, Telegram and Discord still get the
-  status post and the text.
+  "Message yourself" chat, Slack, Telegram and Discord still get the status post and the text. On a
+  number only for OpenBot, another person's direct chat gets no status post, but it gets the stopped
+  and no-answer texts. A request that goes to a teammate gets only its ✅ there, because the default
+  text names an agent (#41006). When the owner wrote an own "Assigned to a teammate" text, the chat
+  gets that text (`MessagingService.#handoffText`).
 - **Order.** The external conversations of an agent run one turn at a time in `MESSAGING_LANE`, beside
   its own chat. On a provider that runs one turn at a time (`concurrentTurns: false`) they keep the own
   chat's lane, so Slack requests wait behind the agent's own work, in queue order, and behind its
