@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect } from "effect";
 import { chromium, type Page } from "playwright-core";
+import type * as Ws from "ws";
 import { z } from "zod";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { RemoteDesktopRuntimePaths } from "../src/main/remote-desktop-runtime-artifact";
@@ -18,11 +20,15 @@ declare global {
   interface Window {
     openbotNoPictureE2eReport?: (data: unknown) => void;
     openbotE2eFailPeer?: () => void;
+    openbotE2ePeer?: RTCPeerConnection;
     openbotE2ePeerConfig?: RTCConfiguration;
+    openbotE2eReceived?: string[];
   }
 }
 
 const logger = createOpenBotLogger("remote-desktop-no-picture-e2e");
+const requireModule = createRequire(import.meta.url);
+const webSockets: typeof Ws = requireModule(join(dirname(requireModule.resolve("ws/package.json")), "index.js"));
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = resolve(ROOT, ".openbot-build/remote-desktop-no-picture-e2e");
 const option = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
@@ -38,9 +44,19 @@ const UNUSED_PATHS: RemoteDesktopRuntimePaths = {
   moonlightStreamer: "/nonexistent/streamer",
 };
 const DISPLAY = { id: "1", label: "Primary display", width: 1920, height: 1080, primary: true };
-const streamPage = (stats: string, afterLoad = "") => `<!doctype html><html><head><meta charset="utf-8"><script>
-window.RTCPeerConnection = class {
+interface StreamFiles {
+  page: string;
+  script: string;
+}
+const VIEWER_SCRIPT = '<script type="module" src="stream.js"></script>';
+const streamPage = (stats: string, afterLoad = ""): StreamFiles => ({
+  page: `<!doctype html><html><head><meta charset="utf-8"><script>
+window.RTCPeerConnection = class extends EventTarget {
   connectionState = "connected";
+  constructor() {
+    super();
+    queueMicrotask(() => this.dispatchEvent(new Event("track")));
+  }
   async getStats() { return new Map(${stats}); }
   close() { this.connectionState = "closed"; }
 };
@@ -53,10 +69,10 @@ const reportMoonlightError = (message) => {
 window.openbotE2eFailPeer = () => {
   if (window.openbotE2ePeer.connectionState !== "closed") reportMoonlightError(${JSON.stringify(PEER_FAILED_TEXT)});
 };
-</script></head><body><script>addEventListener("load", () => {
-  window.openbotE2ePeer = new RTCPeerConnection();
-  ${afterLoad}
-});</script></body></html>`;
+</script>${VIEWER_SCRIPT}</head><body></body></html>`,
+  script: `window.openbotE2ePeer = new RTCPeerConnection();
+${afterLoad}`,
+});
 const STREAM_WITHOUT_FRAMES = streamPage('[["video", { type: "inbound-rtp", kind: "video", framesDecoded: 0 }]]');
 const STREAM_WITHOUT_VIDEO = streamPage("[]");
 const STREAM_ENDED_WITHOUT_KEY_FRAME = streamPage("[]", `reportMoonlightError(${JSON.stringify(NO_KEY_FRAME_TEXT)});`);
@@ -68,10 +84,14 @@ const relayPage = (
   udpVideo: string,
   tcpVideo: string,
   tcpError = "",
-) => `<!doctype html><html><head><script>
-window.RTCPeerConnection = class {
+  addsVideo = true,
+): StreamFiles => ({
+  page: `<!doctype html><html><head><script>
+window.RTCPeerConnection = class extends EventTarget {
   connectionState = "connected";
   constructor(config) {
+    super();
+    if (${addsVideo}) queueMicrotask(() => this.dispatchEvent(new Event("track")));
     window.openbotE2ePeerConfig = config;
     if (${JSON.stringify(tcpError)} && config.iceTransportPolicy === "relay") this.connectionState = "new";
   }
@@ -81,14 +101,16 @@ window.RTCPeerConnection = class {
   }
   close() { this.connectionState = "closed"; }
 };
-</script></head><body><script>addEventListener("load", () => {
+</script>${VIEWER_SCRIPT}</head><body></body></html>`,
+  script: `{
   new RTCPeerConnection({ iceServers: [{ urls: "stun:relay.test:3478" }, { urls: ${JSON.stringify(relays)}, username: "u", credential: "c" }], iceTransportPolicy: "all" });
   const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight/.exec(location.pathname)[1];
   const failed = ${JSON.stringify(tcpError)} && window.openbotE2ePeerConfig.iceTransportPolicy === "relay";
   const payload = { source: "openbot-moonlight", type: "viewer-state", sessionId, ...(failed ? { state: "error", message: ${JSON.stringify(tcpError)} } : { state: "connected", transport: "p2p" }) };
   window.parent.postMessage(payload, "*");
   void fetch("/v1/remote-screen/sessions/" + sessionId + "/viewer-state", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-});</script></body></html>`;
+}`,
+});
 const ALL_RELAYS = [...UDP_RELAYS, ...TCP_RELAYS];
 const NOT_CONNECTED_TEXT = "Failed to establish the required WebRTC connection.";
 const NOT_PAIRED_TEXT = "Host is not paired";
@@ -132,15 +154,37 @@ function createRuntime(platform: "win32" | "linux", stateDirectory: string) {
   });
 }
 
-async function startHost(platform: "win32" | "linux", sessionCount: number, stream = STREAM_WITHOUT_FRAMES) {
+async function startHost(
+  platform: "win32" | "linux",
+  sessionCount: number,
+  stream = STREAM_WITHOUT_FRAMES,
+  startsStream = false,
+) {
   const moonlight = createServer((request, response) => {
     if ((request.url ?? "").startsWith("/stream.html")) {
       response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      response.end(stream);
+      response.end(stream.page);
+      return;
+    }
+    if (request.url === "/stream.js") {
+      response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8" });
+      response.end(stream.script);
       return;
     }
     response.writeHead(404);
     response.end();
+  });
+  const moonlightMessages: string[] = [];
+  const moonlightEvents = new EventEmitter();
+  const moonlightSockets = new webSockets.WebSocketServer({ server: moonlight, path: "/api/host/stream" });
+  moonlightSockets.on("connection", (socket) => {
+    socket.send(JSON.stringify({ Setup: { ice_servers: [] } }));
+    socket.on("message", (data) => {
+      moonlightMessages.push(data.toString());
+      if (startsStream && data.toString().includes("StartStream"))
+        socket.send(JSON.stringify({ ConnectionComplete: {} }));
+      moonlightEvents.emit("message");
+    });
   });
   const moonlightPort = await listen(moonlight);
   const stateDirectory = await mkdtemp(join(tmpdir(), `openbot-no-picture-e2e-${platform}-`));
@@ -180,6 +224,9 @@ async function startHost(platform: "win32" | "linux", sessionCount: number, stre
     }
     void runCauseEffect(gateway.handleHttp(request, response, url));
   });
+  server.on("upgrade", (request, socket, head) =>
+    gateway.handleUpgrade(request, socket, head, new URL(request.url ?? "/", "http://127.0.0.1")),
+  );
   const origin = `http://127.0.0.1:${await listen(server)}`;
   const viewerUrls: string[] = [];
   for (let index = 0; index < sessionCount; index += 1) {
@@ -197,9 +244,10 @@ async function startHost(platform: "win32" | "linux", sessionCount: number, stre
   const close = async () => {
     await runCauseEffect(gateway.stop());
     server.close();
+    moonlightSockets.close();
     moonlight.close();
   };
-  return { runtime, stateDirectory, viewerUrls, close };
+  return { runtime, stateDirectory, viewerUrls, moonlightMessages, moonlightEvents, close };
 }
 
 async function markerUntil(stateDirectory: string): Promise<number | null> {
@@ -251,7 +299,7 @@ async function watchUntilError(
     );
     await page.goto(viewerUrl);
     await page.waitForURL(/\/moonlight\/stream\.html/);
-    await page.waitForLoadState("load");
+    await page.waitForFunction(() => window.openbotE2ePeer !== undefined);
     await page.clock.fastForward(elapsedMs);
     const [report, response] = await Promise.all([errorReport.promise, hostHandledError]);
     assert.equal(response.status(), 204);
@@ -305,6 +353,146 @@ async function checkRefusedViewer(viewerUrl: string) {
   return { unauthorized, endedPage, endedStream };
 }
 
+const answeringPage = (answers: number): StreamFiles => ({
+  page: `<!doctype html><html><head>${VIEWER_SCRIPT}</head><body></body></html>`,
+  script: `const socket = window.openbotViewerStart.socket;
+const received = window.openbotViewerStart.takeEvents().filter((event) => event.type === "message").map((event) => event.data);
+socket.addEventListener("message", (event) => received.push(event.data));
+window.openbotE2eReceived = received;
+const send = () => {
+  for (const message of [{ Init: { host_id: 1 } }, { SetTransport: "WebRTC" }, { StartStream: { settings: { fps: 1 } } }, ...Array(${answers}).fill({ WebRtc: { Description: { ty: "answer", sdp: "" } } })])
+    socket.send(JSON.stringify(message));
+};
+if (socket.readyState === WebSocket.OPEN) send();
+else socket.addEventListener("open", send);
+socket.addEventListener("close", () => received.push("closed"));`,
+});
+const START_PAGE = answeringPage(1);
+const START_FAILED = JSON.stringify({
+  DebugLog: { message: sourceText("error.remote.sunshineStartFailed"), ty: "fatalDescription" },
+});
+
+async function openStartPage(answers: number, startsStream: boolean) {
+  const host = await startHost("linux", 1, answeringPage(answers), startsStream);
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    RTCRtpReceiver.getCapabilities = () => ({
+      codecs: [{ mimeType: "video/H264", clockRate: 90_000, sdpFmtpLine: "profile-level-id=42e01f" }],
+      headerExtensions: [],
+    });
+  });
+  await page.goto(host.viewerUrls[0] ?? "");
+  await page.waitForFunction(() => window.openbotE2eReceived !== undefined);
+  return {
+    received: () => page.evaluate(() => window.openbotE2eReceived ?? []),
+    untilReceived: (message: string) =>
+      page.waitForFunction((expected) => window.openbotE2eReceived?.includes(expected), message, { timeout: 30_000 }),
+    close: async () => {
+      await page.close();
+      await host.close();
+      await rm(host.stateDirectory, { force: true, recursive: true });
+    },
+  };
+}
+
+async function checkStartLimit() {
+  const healthy = await openStartPage(2, true);
+  const opened = [healthy];
+  try {
+    const hostHangs = await openStartPage(1, false);
+    opened.push(hostHangs);
+    const viewerHangs = await openStartPage(1, true);
+    opened.push(viewerHangs);
+    await Promise.all([hostHangs.untilReceived(START_FAILED), viewerHangs.untilReceived(START_FAILED)]);
+    const [healthyMessages, hostMessages, viewerMessages] = await Promise.all(opened.map((run) => run.received()));
+    assert.ok(!healthyMessages?.includes(START_FAILED), "A start with video gets no error after the limit.");
+    for (const messages of [healthyMessages, hostMessages, viewerMessages])
+      assert.ok(!messages?.includes("closed"), "The control socket stays open, so the session can still end or retry.");
+    return { healthyMessages, hostMessages, viewerMessages };
+  } finally {
+    await Promise.all(opened.map((run) => run.close()));
+  }
+}
+
+async function checkStreamStart() {
+  const host = await startHost("linux", 1, START_PAGE);
+  const page = await browser.newPage();
+  const names = () => host.moonlightMessages.map((message) => Object.keys(JSON.parse(message))[0]);
+  const untilMessages = async (count: number) => {
+    while (names().length < count) await once(host.moonlightEvents, "message", { signal: AbortSignal.timeout(20_000) });
+  };
+  try {
+    const viewerUrl = host.viewerUrls[0] ?? "";
+    await untilMessages(2);
+    const wrongGrant = await fetch(new URL("authorize", viewerUrl), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        grant: "wrong",
+        stream: {
+          bitrate_kbps: 10_000,
+          fps: 60,
+          width: 1920,
+          height: 1080,
+          play_audio_local: false,
+          supported_codecs: 1,
+          hdr: false,
+        },
+      }),
+    });
+    assert.equal(wrongGrant.status, 401);
+    assert.deepEqual(names(), ["Init", "SetTransport"], "Only the preparation reaches Moonlight before the grant.");
+    await page.addInitScript(() => {
+      localStorage.setItem("mlSettings", JSON.stringify({ videoSizeCustom: { width: 1280, height: 720 } }));
+      RTCRtpReceiver.getCapabilities = () => ({
+        codecs: [{ mimeType: "video/H264", clockRate: 90_000, sdpFmtpLine: "profile-level-id=42e01f" }],
+        headerExtensions: [],
+      });
+    });
+    await page.goto(viewerUrl);
+    await untilMessages(4);
+    assert.deepEqual(
+      names(),
+      ["Init", "SetTransport", "StartStream", "WebRtc"],
+      "Each message reaches Moonlight once.",
+    );
+    const { settings } = z
+      .object({ StartStream: z.object({ settings: z.record(z.string(), z.unknown()) }) })
+      .parse(JSON.parse(host.moonlightMessages[2] ?? "")).StartStream;
+    assert.equal(settings.width, 1_280, "The host starts the stream with the settings of the viewer page.");
+    assert.equal(settings.fps, 60);
+    const received = await page.evaluate(() => window.openbotE2eReceived);
+    assert.deepEqual(received, [JSON.stringify({ Setup: { ice_servers: [] } })], "The viewer gets the early messages.");
+    assert.equal(new URL(page.url()).hash, "", "The grant leaves the address.");
+    return { messages: names(), settings };
+  } finally {
+    await page.close();
+    await host.close();
+    await rm(host.stateDirectory, { force: true, recursive: true });
+  }
+}
+
+async function checkPhoneWithoutWebRtc() {
+  const host = await startHost("linux", 1, START_PAGE);
+  const page = await browser.newPage();
+  try {
+    await page.addInitScript(() => {
+      Object.assign(window, { __openbotRemote: {}, RTCPeerConnection: undefined });
+    });
+    const [report] = await Promise.all([
+      page.waitForRequest((request) => request.url().endsWith("/moonlight/openbot-phone-network")),
+      page.goto(host.viewerUrls[0] ?? ""),
+    ]);
+    const { state, peer } = z.object({ state: z.string(), peer: z.number() }).parse(report.postDataJSON());
+    assert.deepEqual({ state, peer }, { state: "unavailable", peer: 0 });
+    return { state };
+  } finally {
+    await page.close();
+    await host.close();
+    await rm(host.stateDirectory, { force: true, recursive: true });
+  }
+}
+
 interface RelayRun {
   loads: number;
   config: RTCConfiguration | undefined;
@@ -317,7 +505,7 @@ interface RelayStep {
 }
 
 async function watchRelay(
-  stream: string,
+  stream: StreamFiles,
   steps: RelayStep[],
   platform: "win32" | "linux" = "linux",
 ): Promise<RelayRun> {
@@ -375,6 +563,7 @@ async function checkRelayRoutes() {
     notPaired,
     windowsRelayFails,
     windowsLossy,
+    slowStart,
   ] = await Promise.all([
     watchRelay(relayPage(ALL_RELAYS, LOST_VIDEO, PICTURE), [{ forwardMs: 13_000, reportCount: 6 }]),
     watchRelay(relayPage(ALL_RELAYS, "null", PICTURE), [{ forwardMs: 13_000, reportCount: 5 }]),
@@ -415,7 +604,13 @@ async function checkRelayRoutes() {
       [{ forwardMs: 13_000, reportCount: 5 }],
       "win32",
     ),
+    watchRelay(relayPage(ALL_RELAYS, "null", PICTURE, "", false), [
+      { forwardMs: 13_000, reportCount: 2 },
+      { forwardMs: 30_000, reportCount: 2 },
+    ]),
   ]);
+  assert.equal(slowStart.loads, 1, "A connection that has no video yet keeps its route while the stream starts.");
+  assert.ok(!states(slowStart).includes("error"));
   for (const run of [switched, noVideo]) {
     assert.equal(run.loads, 2, "The viewer connects again one time.");
     assert.equal(run.config?.iceTransportPolicy, "relay");
@@ -522,9 +717,19 @@ try {
   assert.equal(linuxNoKeyFrameReport.noPicture, undefined);
   assert.equal(await markerUntil(linuxNoKeyFrameHost.stateDirectory), null);
 
+  const [relayRoutes, streamStart, phoneWithoutWebRtc, startLimit] = await Promise.all([
+    checkRelayRoutes(),
+    checkStreamStart(),
+    checkPhoneWithoutWebRtc(),
+    checkStartLimit(),
+  ]);
+
   const report = {
     refusedViewer,
-    relayRoutes: await checkRelayRoutes(),
+    relayRoutes,
+    streamStart,
+    phoneWithoutWebRtc,
+    startLimit,
     windows: { viewerReport: windowsReport, softwareEncoderUntil: windowsUntil, sunshineEncoder: windowsEncoder },
     windowsAfterExpiry: { sunshineEncoder: expiredEncoder },
     linux: { viewerReport: linuxReport },

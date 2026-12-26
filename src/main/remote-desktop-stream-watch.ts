@@ -24,6 +24,7 @@ export function remoteDesktopStreamWatchScript(
   const tooSlowLowered = sourceText("error.remote.streamTooSlowLowerQuality");
   const tooSlow = sourceText("error.remote.streamTooSlow");
   const noPictureText = sourceText("error.remote.noPictureSwitchEncoder");
+  const startFailed = sourceText("error.remote.sunshineStartFailed");
   return `{
 const QUALITY_KEY = ${JSON.stringify(`openbot-remote-quality:${serverId}`)};
 const sessionId = /\\/sessions\\/([A-Za-z0-9-]+)\\/moonlight(?:\\/|$)/.exec(location.pathname)?.[1];
@@ -71,7 +72,7 @@ window.fetch = (input, init) => {
       moonlightFailed = true;
       awaitsPicture = false;
       const relayFailed = tcpRelayOnly && !wasConnected && ${JSON.stringify(NOT_CONNECTED_ERRORS)}.includes(update.message);
-      const noPicture = needsOtherEncoder() && (noPictureReported || relayFailed || String(update.message ?? "").endsWith(${JSON.stringify(NO_KEY_FRAME_ERROR)}));
+      const noPicture = needsOtherEncoder() && (noPictureReported || relayFailed || (tcpRelayOnly && update.message === ${JSON.stringify(startFailed)}) || String(update.message ?? "").endsWith(${JSON.stringify(NO_KEY_FRAME_ERROR)}));
       if (noPicture) {
         for (const peer of peers) peer.close();
         followUp = () => report("error", ${JSON.stringify(noPictureText)}, true);
@@ -112,6 +113,7 @@ const tooSlowText = () => {
   }
 };
 const peers = new Set();
+const peersWithVideo = new WeakSet();
 let timer = 0;
 let frames = 0;
 let progress = 0;
@@ -120,6 +122,7 @@ let stalled = false;
 let stalledAt = 0;
 let checking = false;
 let wasConnected = false;
+let awaitedVideo = false;
 let connectedSince = 0;
 let offersTcpRelay = false;
 const connectOverTcpRelay = () => {
@@ -148,10 +151,14 @@ const check = async () => {
   let decoded = 0;
   let video = false;
   let connected = false;
+  let awaitsVideo = false;
   let received = 0;
   let lost = 0;
   for (const peer of peers) {
-    if (peer.connectionState === "connected") connected = true;
+    if (peer.connectionState === "connected") {
+      connected = true;
+      if (peersWithVideo.has(peer)) awaitsVideo = true;
+    }
     const stats = await peer.getStats().catch(() => null);
     stats?.forEach((entry) => {
       if (entry.type !== "inbound-rtp" || entry.kind !== "video") return;
@@ -164,13 +171,14 @@ const check = async () => {
   checking = false;
   const now = Date.now();
   if (connected) wasConnected = true;
+  if (awaitsVideo) awaitedVideo = true;
   if (decoded > frames && !started) {
     started = true;
     watchEvery(${CHECK_MS});
     if (awaitsPicture && !moonlightFailed) report("connected");
   }
-  if (decoded > frames || (!video && (started || !(${switchesEncoder} || offersTcpRelay))) || !connected || document.visibilityState !== "visible") progress = now;
-  if (!wasConnected || document.visibilityState !== "visible") connectedSince = now;
+  if (decoded > frames || (!video && (started || !(${switchesEncoder} || offersTcpRelay))) || !awaitsVideo || document.visibilityState !== "visible") progress = now;
+  if (!awaitedVideo || document.visibilityState !== "visible") connectedSince = now;
   frames = decoded;
   if (stalled) {
     stalledAt = Math.min(stalledAt, decoded);
@@ -197,6 +205,7 @@ if (sessionId && window.RTCPeerConnection) {
       super(tcpRelayOnly && tcpRelays.length ? { ...config, iceServers: tcpRelays, iceTransportPolicy: "relay" } : config, ...rest);
       if (tcpRelays.length) offersTcpRelay = true;
       peers.add(this);
+      this.addEventListener("track", () => peersWithVideo.add(this));
       progress = connectedSince = Date.now();
       if (!timer) watchEvery(started ? ${CHECK_MS} : ${FIRST_FRAME_CHECK_MS});
     }
