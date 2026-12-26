@@ -93,6 +93,9 @@ export const messages = {
   "connector.dangerZone": "منطقة الخطر",
   "connector.statusUnknown": "غير معروف",
   "connector.readFailed": "تعذّر على OpenBot قراءة حالة هذا الاتصال.",
+  "connector.statusReconnecting": "جارٍ إعادة الاتصال",
+  "connector.summaryReconnecting": "يعيد OpenBot الاتصال بـ {app}",
+  "connector.helpReconnecting": "يعيد OpenBot الاتصال بـ {app} تلقائيًا. وحتى ذلك الحين، لا يرد على الرسائل هناك.",
 
   "connector.slack.title": "Slack",
   "connector.slack.description":
@@ -419,7 +422,6 @@ export const messages = {
     "اربط رقم WhatsApp بهذا الخادم. يسأل WhatsApp Orchestrator الوكيل المناسب ويجيب.",
   "connector.whatsapp.statusConnected": "متصل",
   "connector.whatsapp.statusAttention": "يحتاج إلى انتباه",
-  "connector.whatsapp.statusReconnecting": "جارٍ إعادة الاتصال",
   "connector.whatsapp.summaryConnected": {
     zero: "لا أرقام · يجيب WhatsApp Orchestrator",
     one: "رقم واحد · يجيب WhatsApp Orchestrator",
@@ -436,7 +438,6 @@ export const messages = {
     many: "{count} رقمًا · لا يجيب أي وكيل بعد",
     other: "{count} رقم · لا يجيب أي وكيل بعد",
   },
-  "connector.whatsapp.summaryReconnecting": "يعيد OpenBot الاتصال بـ WhatsApp",
   "connector.whatsapp.attentionTitle": {
     zero: "لا أرقام تحتاج إلى انتباه",
     one: "رقم واحد يحتاج إلى انتباه",
