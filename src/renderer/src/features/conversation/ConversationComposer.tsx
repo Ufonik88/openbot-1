@@ -64,7 +64,7 @@ import {
 import { type OpenWaitItem, OpenWaits } from "@openbot/ui/features/conversation/OpenWaits";
 import { SpeakingBar } from "@openbot/ui/features/conversation/SpeakingBar";
 import { localizeTeammateAnswer, teammateTurnIds } from "@openbot/ui/features/conversation/teammate-reply-labels";
-import { ComposerVoiceControls } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
+import { ComposerVoiceControls, voicePlaceholder } from "@openbot/ui/features/conversation/VoiceRecordingMorph";
 import { useText } from "@openbot/ui/text";
 import { usesTouchLayout } from "@openbot/ui/utils";
 import {
@@ -84,7 +84,7 @@ import { deviceSendShortcut, sendShortcutAriaKey, sendShortcutHintKey } from "..
 import { readableAgentError } from "../agents/agent-error-text";
 import { customProviderRestartMessage } from "../custom-providers/custom-provider-restart";
 import { screenAskForChat } from "../screen-ask/screen-ask-preference";
-import { marketplacePluginsForServer } from "../settings/marketplace-plugin-source";
+import { ensureMarketplacePlugins, marketplacePluginsForServer } from "../settings/marketplace-plugin-source";
 import { speechReading } from "../speech/speech-playback";
 import { stopSpokenReply } from "../speech/speech-replies";
 import { copyComposerSelection, pasteComposerCopy } from "./composer-clipboard";
@@ -99,7 +99,6 @@ import { composerUploadFiles } from "./stores/attachment-upload-store";
 import { conversationOwnerId, currentConversationTarget } from "./stores/composer-store";
 import type { KeptVoiceRecording } from "./stores/voice-store";
 import { VoiceLanguageChoice } from "./VoiceLanguageChoice";
-import { voiceStopNoticeText } from "./voice-status";
 
 const [dismissedCompactions, setDismissedCompactions] = createSignal<Record<string, string>>({});
 const [dismissedUsageLimits, setDismissedUsageLimits] = createStore<Record<string, Record<string, string>>>({});
@@ -107,6 +106,7 @@ const [dismissedUsageLimits, setDismissedUsageLimits] = createStore<Record<strin
 export function ConversationComposer() {
   const {
     agentReady,
+    sendsLater,
     providerUpdateRequired,
     attachmentAction,
     attachmentBusy,
@@ -137,6 +137,7 @@ export function ConversationComposer() {
     currentRetryModels,
     currentRetriedTurn,
     retryingTurn,
+    retryTurnCall,
     retryCurrentTurn,
     dismissRetriedTurn,
     currentDraft,
@@ -190,19 +191,26 @@ export function ConversationComposer() {
     dismissVoiceStopNotice,
     voiceLanguageNotice,
     dismissVoiceLanguageNotice,
+    gptLiveVoiceNotice,
+    dismissGptLiveVoiceNotice,
+    turnOnGptLiveVoice,
     chooseOtherVoiceLanguage,
     voiceLiveText,
+    voiceLivePreview,
     voicePhase: sharedVoicePhase,
     voiceThreadKey,
     voiceModelProgress,
     sideQuestionAvailable,
     openSideQuestion,
     voiceConversationAvailable,
+    offersGptLiveCall,
     voiceConversationOpen,
     mainVoiceConversationOpen,
     toggleVoiceConversation,
     channel,
     providerSilentMinutes,
+    silentTurn,
+    retryTurn,
     providerOffline,
     agentProviderName,
     sideThreadOpen,
@@ -214,19 +222,30 @@ export function ConversationComposer() {
     startNewMainChat,
   } = useConversationViewScope();
   const { t, format, errorMessage, sourceText: localizeSourceText } = useText();
-  const connectableApps = createMemo(() =>
-    props.onOpenMarketplaceApp && !channel
-      ? appsToConnect({
-          connectors: props.connectors,
-          plugins: marketplacePluginsForServer(props.server),
-          mcpServers: mcpServers(),
-          macAppsUnavailable: conversationMacAppsUnavailable(props),
-          t,
-        })
-      : [],
+  const connectableApps = createMemo(
+    () => {
+      if (!props.onOpenMarketplaceApp || channel) return [];
+      void ensureMarketplacePlugins();
+      return appsToConnect({
+        connectors: props.connectors,
+        plugins: marketplacePluginsForServer(props.server),
+        mcpServers: mcpServers(),
+        macAppsUnavailable: conversationMacAppsUnavailable(props),
+        t,
+      });
+    },
+    { lazy: true },
   );
+  const languageNoticeText = (kind: "dictation" | "live") =>
+    kind === "live"
+      ? t("composer.voice.liveLanguageNotice")
+      : t("composer.voice.languageNotice", { size: format.fileSize(localVoiceModelBytes("tinyasr")) });
   const connectApp = (appId: string) => props.onOpenMarketplaceApp?.({ appId, connect: true });
   const voicePhase = () => (voiceThreadKey() === undefined ? sharedVoicePhase() : "idle");
+  const voiceStatusText = () => {
+    const key = voicePlaceholder(voicePhase(), voiceLivePreview());
+    return key ? t(key) : undefined;
+  };
   const threadVoiceBusy = () => voiceThreadKey() !== undefined && sharedVoicePhase() !== "idle";
   const messageLabel = () =>
     channel
@@ -237,6 +256,7 @@ export function ConversationComposer() {
   const [skillPickerRequest, setSkillPickerRequest] = createSignal(0);
   const pickSkill = () => (channel ? undefined : () => setSkillPickerRequest((current) => current + 1));
   const teachTask = () => (channel || !canTeachBrowserTask() ? undefined : () => void openBrowserTeach());
+  const screenMode = () => (channel ? undefined : screenAskForChat(props.server?.id, props.agent?.id, "quick"));
   const askScreen = () => (channel ? undefined : screenAskForChat(props.server?.id, props.agent?.id));
   const askSideQuestion = () => {
     if (channel || !sideQuestionAvailable()) return undefined;
@@ -248,11 +268,13 @@ export function ConversationComposer() {
     };
   };
   const callVoice = (): ComposerSendVoice | undefined => {
-    if (!(props.agent || channel) || !voiceConversationAvailable() || voicePhase() === "recording") return undefined;
+    if (!(props.agent || channel) || voicePhase() === "recording") return undefined;
+    if (!voiceConversationAvailable() && !offersGptLiveCall()) return undefined;
     return mainVoiceConversationOpen() ? "end" : "start";
   };
   const callBlocked = () =>
     callVoice() === "start" && (!agentReady() || Boolean(providerUpdateRequired()) || sharedVoicePhase() !== "idle");
+  const gptLiveCallBlocked = () => callVoice() !== "start" || callBlocked();
   const savePending = () => Boolean(editingDeliveryId() && editingPendingSave());
   const uploadFiles = createMemo(() => composerUploadFiles(currentUploads()));
   const composerAttachmentRow = () =>
@@ -264,6 +286,7 @@ export function ConversationComposer() {
   });
   const editorLocked = () =>
     !agentReady() &&
+    !sendsLater() &&
     !((props.agent || channel) && (props.agentStatus.phase === "starting" || props.agentStatus.phase === "restarting"));
   const queueOwner = () => {
     const target = currentConversationTarget(props);
@@ -363,12 +386,12 @@ export function ConversationComposer() {
   };
   const errorBannerHasAction = () =>
     Boolean(updateOpenCodeKey() || currentChatErrorRetry() || currentChatErrorLink() || currentChatErrorDetails());
-  const retryModelName = (choice: AgentModelChoice) =>
+  const modelNameOf = (choice: AgentModelChoice) =>
     findModelOption(props.modelOptions, props.agentStatus.providers, choice.provider, choice.model)?.name ??
     choice.model;
   const chatErrorTitle = () => {
     const retry = currentChatErrorRetry();
-    if (!retry) return currentChatErrorRun() ?? undefined;
+    if (!retry || retry.offer.cause === "sign-in") return currentChatErrorRun() ?? undefined;
     return t("chat.retry.title", {
       provider: retry.provider ?? t("chat.activity.retryProviderFallback"),
       count: retry.offer.attempts,
@@ -377,9 +400,7 @@ export function ConversationComposer() {
   const retriedText = () => {
     const retried = currentRetriedTurn();
     if (!retried) return null;
-    return retried.model
-      ? t("chat.retry.retriedOn", { model: retryModelName(retried.model) })
-      : t("chat.retry.retried");
+    return retried.model ? t("chat.retry.retriedOn", { model: modelNameOf(retried.model) }) : t("chat.retry.retried");
   };
   const retryActions = (models: readonly AgentModelChoice[]) => (
     <>
@@ -402,7 +423,7 @@ export function ConversationComposer() {
             disabled={retryingTurn()}
             onClick={() => void retryCurrentTurn(model())}
           >
-            {t("chat.retry.retryOn", { model: retryModelName(model()) })}
+            {t("chat.retry.retryOn", { model: modelNameOf(model()) })}
           </Button>
         )}
       </Show>
@@ -416,7 +437,7 @@ export function ConversationComposer() {
               <For each={models}>
                 {(model) => (
                   <DropdownMenu.Item onSelect={() => void retryCurrentTurn(model)}>
-                    {retryModelName(model)}
+                    {modelNameOf(model)}
                   </DropdownMenu.Item>
                 )}
               </For>
@@ -432,7 +453,8 @@ export function ConversationComposer() {
       if (message?.author === "you") return false;
       const marker = message?.actionMarker;
       if (
-        (marker?.kind === "sign-in-failure" || (marker?.kind === "no-answer" && !errorBannerHasAction())) &&
+        ((marker?.kind === "sign-in-failure" && !currentChatErrorRetry()) ||
+          (marker?.kind === "no-answer" && !errorBannerHasAction())) &&
         readableAgentError(marker.text) === error
       )
         return true;
@@ -463,7 +485,7 @@ export function ConversationComposer() {
   };
   const otherLanguageOfferText = () =>
     currentKeptRecording()?.otherLanguage?.phase === "offered"
-      ? t("composer.voice.otherLanguageOffer", { size: format.fileSize(localVoiceModelBytes("whisper-turbo")) })
+      ? t("composer.voice.otherLanguageOffer", { size: format.fileSize(localVoiceModelBytes("tinyasr")) })
       : undefined;
   const errorBannerAction = () => {
     if (currentChatErrorRetry()) return retryActions(currentRetryModels());
@@ -579,6 +601,15 @@ export function ConversationComposer() {
     if (!provider) return null;
     if (providerOffline())
       return { title: t("composer.providerWait.offlineTitle"), body: t("composer.providerWait.offline", { provider }) };
+    const silent = silentTurn();
+    if (silent) {
+      const retry = silent.retry && retryTurnCall() ? silent.turnId : undefined;
+      return {
+        title: t("composer.providerWait.noAnswerTitle"),
+        body: t(retry ? "composer.providerWait.noAnswerRetry" : "composer.providerWait.noAnswerWorked", { provider }),
+        silent: { retry },
+      };
+    }
     const minutes = providerSilentMinutes();
     if (minutes === null) return null;
     const duration = format.number(minutes, { style: "unit", unit: "minute", unitDisplay: "long" });
@@ -629,6 +660,11 @@ export function ConversationComposer() {
     if (!limit?.covers || signInRequired() || poolHasRoom()) return null;
     const chat = currentChatConversationKey() ?? "";
     return dismissedUsageLimits[usageNoticeAccount()]?.[chat] === limit.key ? null : limit;
+  };
+  const modelAfterOtherWork = (provider: AgentModelChoice["provider"]) => {
+    const next = props.agent?.pendingRuntime;
+    if (!next || !heldAtUsageLimit(provider)) return undefined;
+    return props.usageLimited?.(next) || props.providerFailed?.(next) ? undefined : modelNameOf(next);
   };
   const recoveredAccount = () => {
     if (usageExhausted()) return null;
@@ -700,7 +736,7 @@ export function ConversationComposer() {
         attachmentBusy() ||
         uploadFailed() ||
         submitting() ||
-        !agentReady() ||
+        !(agentReady() || sendsLater()) ||
         Boolean(providerUpdateRequired()) ||
         (threadVoiceBusy() && !voiceDownloading()) ||
         (voicePhase() === "preparing" && !voiceDownloading()) ||
@@ -765,6 +801,7 @@ export function ConversationComposer() {
                 items={items()}
                 title={channel ? t("chat.awaiting.subtasks") : undefined}
                 onDismiss={dismissAwaitingReplies}
+                canOpenAgent={props.canOpenAgent}
                 onOpenAgent={openWaitingAgent}
                 onOpenChannel={channel ? undefined : props.onOpenChannel}
                 onOpenThread={channel ? undefined : props.onSelectAgent}
@@ -807,6 +844,7 @@ export function ConversationComposer() {
                     <QueuePanel
                       deliveries={queueRows()}
                       hold={queueHoldWorker(props.queue?.hold) === props.agent?.id ? null : props.queue?.hold}
+                      usageLimitWait={props.usageLimitWait}
                       agents={props.agents}
                       skills={installedSkills()}
                       editingDeliveryId={editingDeliveryId()}
@@ -825,7 +863,38 @@ export function ConversationComposer() {
             </div>
           </div>
           <ComposerStackCard when={providerWaitNotice()}>
-            {(notice) => <ComposerNotice title={notice().title} body={notice().body} />}
+            {(notice) => (
+              <ComposerNotice
+                tone={notice().silent ? "info" : "warning"}
+                title={notice().title}
+                body={notice().body}
+                action={
+                  <Show when={notice().silent}>
+                    {(silent) => (
+                      <>
+                        <Button variant="ghost" size="sm" type="button" onClick={() => props.onStop()}>
+                          {t("composer.providerWait.stop")}
+                        </Button>
+                        <Show when={silent().retry}>
+                          {(turnId) => (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              type="button"
+                              loading={retryingTurn()}
+                              loadingLabel={t("common.retry")}
+                              onClick={() => void retryTurn(turnId())}
+                            >
+                              {t("common.retry")}
+                            </Button>
+                          )}
+                        </Show>
+                      </>
+                    )}
+                  </Show>
+                }
+              />
+            )}
           </ComposerStackCard>
           <ComposerStackCard when={textOnlyCustomModel()}>
             {(shown) => (
@@ -918,7 +987,7 @@ export function ConversationComposer() {
           <ComposerStackCard when={shownVoiceStopNotice()}>
             {(notice) => (
               <ComposerNotice
-                body={voiceStopNoticeText(notice())}
+                body={notice()}
                 onDismiss={() => {
                   dismissVoiceStopNotice();
                   setComposerFocusRequest((current) => current + 1);
@@ -927,12 +996,10 @@ export function ConversationComposer() {
             )}
           </ComposerStackCard>
           <ComposerStackCard when={voiceLanguageNotice()}>
-            {() => (
+            {(kind) => (
               <ComposerNotice
                 tone="info"
-                body={t("composer.voice.languageNotice", {
-                  size: format.fileSize(localVoiceModelBytes("whisper-turbo")),
-                })}
+                body={languageNoticeText(kind())}
                 action={
                   <VoiceLanguageChoice
                     disabled={false}
@@ -941,6 +1008,28 @@ export function ConversationComposer() {
                 }
                 onDismiss={() => {
                   dismissVoiceLanguageNotice();
+                  setComposerFocusRequest((current) => current + 1);
+                }}
+              />
+            )}
+          </ComposerStackCard>
+          <ComposerStackCard when={gptLiveVoiceNotice()}>
+            {(offer) => (
+              <ComposerNotice
+                tone="info"
+                body={t(offer().serverSignIn ? "composer.voice.gptLiveNotice.server" : "composer.voice.gptLiveNotice")}
+                action={
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={offer().startsCall && gptLiveCallBlocked()}
+                    onClick={() => void turnOnGptLiveVoice()}
+                  >
+                    {t("composer.voice.gptLiveNotice.action")}
+                  </Button>
+                }
+                onDismiss={() => {
+                  dismissGptLiveVoiceNotice();
                   setComposerFocusRequest((current) => current + 1);
                 }}
               />
@@ -981,6 +1070,7 @@ export function ConversationComposer() {
                 resetsAt={spent().resetsAt}
                 onCredits={spent().onCredits}
                 group={spent().group}
+                nextModel={modelAfterOtherWork(spent().provider)}
                 onDismiss={() => {
                   const account = usageNoticeAccount();
                   const chat = currentChatConversationKey() ?? "";
@@ -1088,9 +1178,11 @@ export function ConversationComposer() {
               onConnectApp={props.onOpenMarketplaceApp ? connectApp : undefined}
               attachments={currentDraft().attachments}
               value={currentDraft().text}
+              draftSaved
               disabled={submitting() || voicePhase() === "transcribing" || editorLocked() || savePending()}
               placeholder={
-                !agentReady()
+                voiceStatusText() ??
+                (!agentReady()
                   ? props.agentsConnecting
                     ? t("common.connecting")
                     : props.runtime || props.server?.kind === "remote"
@@ -1100,13 +1192,15 @@ export function ConversationComposer() {
                           ? t("composer.placeholder.hostSleeping")
                           : props.server?.hostedSleep === "waking"
                             ? t("composer.placeholder.hostWaking")
-                            : t("composer.placeholder.connectHost")
+                            : sendsLater()
+                              ? t("composer.placeholder.sendLater", { server: props.server?.name ?? "" })
+                              : t("composer.placeholder.connectHost")
                       : t("composer.placeholder.cliSetup")
                   : replyTarget()
                     ? t("composer.placeholder.reply")
                     : composerAnswersPrompt()
                       ? t("composer.placeholder.answer")
-                      : messageLabel()
+                      : messageLabel())
               }
               suggestion={promptSuggestion()}
               onDismissSuggestion={dismissPromptSuggestion}
@@ -1161,6 +1255,7 @@ export function ConversationComposer() {
                 attachmentBusy() || submitting() || voicePhase() === "transcribing" || !agentReady() || savePending()
               }
               onAttach={openAttachmentPicker}
+              onScreenMode={screenMode()}
               onAskScreen={askScreen()}
               onPickSkill={pickSkill()}
               onTeach={teachTask()}

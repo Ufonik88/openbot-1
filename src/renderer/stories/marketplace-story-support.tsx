@@ -32,6 +32,10 @@ import {
   X_APP_ID,
 } from "@openbot/ui/features/marketplace/marketplace-model";
 import {
+  STORY_MARKETPLACE_AGENTS,
+  STORY_MARKETPLACE_SKILLS,
+} from "@openbot/ui/features/marketplace/marketplace-story-fixtures";
+import {
   createMarketplaceNavigation,
   type MarketplaceNavigation,
 } from "@openbot/ui/features/marketplace/marketplace-view";
@@ -49,10 +53,8 @@ import { MARKETPLACE_PLUGINS } from "../src/features/settings/marketplace-plugin
 import {
   STORY_AGENT_SUMMARIES,
   STORY_MARKETPLACE_AGENT_DETAILS,
-  STORY_MARKETPLACE_AGENTS,
   STORY_MARKETPLACE_PLUGINS,
   STORY_MARKETPLACE_SKILL_DETAILS,
-  STORY_MARKETPLACE_SKILLS,
   STORY_MCP_SERVERS,
 } from "../src/preview/fixtures";
 import { CONNECTED_CONNECTOR_DETAILS, STORY_CONNECTOR_DETAILS, storyConnectorSet } from "./connector-fixtures";
@@ -371,6 +373,15 @@ function pluginStatus(held: HeldState | undefined): MarketplaceApp["status"] {
   return held ? "connected" : "idle";
 }
 
+const customApp = (server: McpServerConfig): MarketplaceApp => ({
+  kind: "custom",
+  id: `custom:${server.id}`,
+  name: server.name,
+  tagline: server.transport === "stdio" ? server.command : server.url,
+  status: "connected",
+  server,
+});
+
 export function MarketplaceStory(props: StoryProps) {
   const {
     member,
@@ -442,16 +453,7 @@ export function MarketplaceStory(props: StoryProps) {
           ),
         };
       }),
-      ...(startServers ?? STORY_MCP_SERVERS.slice(signInAppNeeded ? 1 : 0, signInAppNeeded ? 2 : 1)).map(
-        (server): MarketplaceApp => ({
-          kind: "custom",
-          id: `custom:${server.id}`,
-          name: server.name,
-          tagline: server.transport === "stdio" ? server.command : server.url,
-          status: "connected",
-          server,
-        }),
-      ),
+      ...(startServers ?? STORY_MCP_SERVERS.slice(signInAppNeeded ? 1 : 0, signInAppNeeded ? 2 : 1)).map(customApp),
     ],
     busy: {},
     notice: "",
@@ -586,14 +588,7 @@ export function MarketplaceStory(props: StoryProps) {
   const customServers = () => state.apps.flatMap((app) => (app.kind === "custom" ? [app.server] : []));
   const putServer = (server: McpServerConfig) =>
     setState((draft) => {
-      const app: MarketplaceApp = {
-        kind: "custom",
-        id: `custom:${server.id}`,
-        name: server.name,
-        tagline: server.transport === "stdio" ? server.command : server.url,
-        status: "connected",
-        server,
-      };
+      const app = customApp(server);
       const index = draft.apps.findIndex((entry) => entry.id === app.id);
       if (index === -1) draft.apps.push(app);
       else draft.apps[index] = app;

@@ -1,8 +1,9 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { redactText } from "@openbot/logging";
-import { Effect } from "effect";
+import { Effect, Exit, Scope } from "effect";
 import { ConversationRuntime } from "../src/backend/agent/conversation-runtime";
+import { MailboxSync } from "../src/backend/agent/mailbox-sync";
 import {
   type RoutineHooks,
   RoutineScheduler,
@@ -29,11 +30,18 @@ type TestHooks = Partial<
     | "usageLimited"
     | "routineThread"
     | "forkRun"
-    | "checkScriptSkips"
+    | "runCheckScript"
+    | "routineRunsOn"
+    | "signInFailed"
+    | "endNoticeShown"
   >
 >;
 
-export function startTestScheduler(services: Services, options: TestHooks = {}) {
+export function startTestScheduler(
+  services: Services,
+  options: TestHooks = {},
+  folderRetryDelaysMs?: readonly number[],
+) {
   const { store, mailbox } = services;
   const idle = () => false;
   const ignore = () => {};
@@ -67,20 +75,56 @@ export function startTestScheduler(services: Services, options: TestHooks = {}) 
     syncMailboxMessages: ignore,
     queueHold: () => null,
     scheduleDrain: ignore,
-    awaitDrain: () => undefined,
+    endStarts: () => undefined,
     interrupt: () => Effect.void,
     waitThread: () => null,
+    reportThreadHasRoom: () => true,
+    openReportThread: () => true,
     routineThread: () => null,
     routineDeleted: () => Effect.void,
-    checkScriptSkips: () => Effect.succeed(false),
+    runCheckScript: (_run, checkScript) => Effect.succeed({ kind: "wake", scriptName: checkScript }),
     forkRun(work) {
       Effect.runFork(work);
     },
     ...options,
   };
   const timer = new RoutineTimer(() => [], idle, hooks.emitError);
-  const scheduler = new RoutineScheduler({ ...services, waits, timer, hooks, timezone: () => "UTC" });
+  const scheduler = new RoutineScheduler({
+    ...services,
+    waits,
+    timer,
+    hooks,
+    timezone: () => "UTC",
+    folderRetryDelaysMs,
+  });
   return { scheduler, timer };
+}
+
+export function startTestMailboxSync(services: Services) {
+  const { store, mailbox, conversation } = services;
+  const { scheduler, timer } = startTestScheduler(services);
+  const scope = Scope.makeUnsafe();
+  const sync = new MailboxSync({
+    database: store.database,
+    mailbox,
+    conversation,
+    routines: scheduler,
+    scope: () => scope,
+    hooks: {
+      emit: () => {},
+      emitError: () => {},
+      queueHold: () => null,
+      channelRequests: () => [],
+      threadRequestsChanged: () => {},
+      agentExists: () => true,
+    },
+  });
+  const stop = async () => {
+    timer.dispose();
+    conversation.dispose();
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+  };
+  return { sync, stop };
 }
 
 const defaultProfile = {
@@ -91,7 +135,8 @@ const defaultProfile = {
 
 interface ProfileOptions {
   profile?: typeof defaultProfile;
-  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "checkScriptSkips">;
+  hooks?: Pick<TestHooks, "emit" | "redactMcp" | "runCheckScript" | "routineRunsOn" | "signInFailed">;
+  folderRetryDelaysMs?: readonly number[];
 }
 
 export async function openFixture(root: string, options: ProfileOptions = {}) {
@@ -131,6 +176,7 @@ export async function openFixture(root: string, options: ProfileOptions = {}) {
         usageLimited: (agentId) => limited.has(agentId),
         ...options.hooks,
       },
+      options.folderRetryDelaysMs,
     );
     clock = timer;
     return {

@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modele będą dostępne po połączeniu CLI agenta.",
   "conversation.header.modelNextTurn": "Po tej turze",
   "conversation.header.modelNextTurnDetail": "{running} kończy tę turę. {next} zacznie od następnej.",
-  "conversation.header.modelAfterThreads": "Po bocznych wątkach",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} zacznie, gdy boczne wątki się skończą. Do tego czasu nowe wiadomości czekają.",
+  "conversation.header.modelAfterWork": "Po innej pracy",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} zacznie, gdy agent skończy inną pracę, na przykład boczny wątek lub zadanie na kanale. Do tego czasu nowe wiadomości czekają.",
+  "conversation.header.modelAfterBackground": "Po pracy w tle",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} zacznie, gdy praca w tle się skończy. Do tego czasu na nowe wiadomości odpowiada {running}.",
   "conversation.header.modelKeepRunning": "Zostaw {running}",
   "conversation.header.modelSwitching": "Przełączanie…",
   "conversation.sidePanel.label": "Panel boczny",
@@ -154,7 +157,8 @@ export const messages = {
   "conversation.threads.error.delete": "Nie udało się usunąć wątku.",
   "conversation.threads.state.queued": "Czeka",
   "conversation.threads.state.failed": "Nie powiodło się",
-  "conversation.threads.hold.agentRestarting": "Czekanie na ponowne uruchomienie agenta.",
+  "conversation.threads.hold.agentRestarting":
+    "Oczekiwanie. Agent sam uruchomi się ponownie po zakończeniu bieżących zadań.",
   "conversation.threads.hold.usageLimit": "Czekanie na zresetowanie limitu użycia dostawcy.",
   "conversation.threads.hold.serverBusy": "Czekanie. Ten komputer wykonuje tyle tur, na ile pozwala jego pamięć.",
   "conversation.threads.hold.agentBusy": "Czekanie na zakończenie innej pracy tego agenta.",
@@ -189,9 +193,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Naciśnij i mów",
   "conversation.voice.holdToTalk": "Przytrzymaj i mów",
   "conversation.voice.downloading": "Przygotowanie {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Nie można uruchomić głosu na żywo Codex",
+  "conversation.voice.liveCodexMissing.title": "Nie można uruchomić głosu na żywo GPT",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT nie jest pobrany na komputerze, na którym działa ten agent. Ta rozmowa używa głosu OpenBot.",
+  "conversation.voice.geminiFallback.title": "Ta rozmowa używa głosu OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Ten serwer nie obsługuje głosu na żywo Gemini w wątkach. Zaktualizuj OpenBot na komputerze, na którym działa.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot nie mógł sprawdzić, czy ten agent może używać głosu na żywo Gemini. Spróbuj ponownie później.",
   "conversation.voice.spaceKey": "Spacja",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -265,8 +274,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "Zmień rozmiar panelu wątku",
   "conversation.tasks.section.needsYou": "Czeka na ciebie",
   "conversation.tasks.section.waiting": "Czeka",
-  "conversation.tasks.section.unread": "Nieprzeczytane",
-  "conversation.tasks.section.read": "Przeczytane",
   "conversation.tasks.section.working": "Pracuje",
   "conversation.tasks.showAll": { one: "Pokaż wszystkie ({count})", other: "Pokaż wszystkie ({count})" },
   "conversation.tasks.showLess": "Pokaż mniej",

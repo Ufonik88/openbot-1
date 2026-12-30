@@ -53,9 +53,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "エージェント CLI が接続すると、モデルを選択できます。",
   "conversation.header.modelNextTurn": "このターンの後",
   "conversation.header.modelNextTurnDetail": "このターンは {running} で完了します。次のターンから {next} を使います。",
-  "conversation.header.modelAfterThreads": "サイドスレッドの後",
-  "conversation.header.modelAfterThreadsDetail":
-    "サイドスレッドが終わると {next} を使います。それまで新しいメッセージは待機します。",
+  "conversation.header.modelAfterWork": "ほかの作業の後",
+  "conversation.header.modelAfterWorkDetail":
+    "サイドスレッドやチャンネルのタスクなど、エージェントのほかの作業が終わると {next} を使います。それまで新しいメッセージは待機します。",
+  "conversation.header.modelAfterBackground": "バックグラウンド作業の後",
+  "conversation.header.modelAfterBackgroundDetail":
+    "バックグラウンド作業が終わると {next} を使います。それまでは {running} が新しいメッセージに返信します。",
   "conversation.header.modelKeepRunning": "{running} のままにする",
   "conversation.header.modelSwitching": "切り替え中…",
   "conversation.sidePanel.label": "サイドパネル",
@@ -141,7 +144,8 @@ export const messages = {
   "conversation.threads.error.delete": "スレッドを削除できませんでした。",
   "conversation.threads.state.queued": "待機中",
   "conversation.threads.state.failed": "失敗",
-  "conversation.threads.hold.agentRestarting": "エージェントの再起動を待っています。",
+  "conversation.threads.hold.agentRestarting":
+    "待機中です。実行中のタスクが終わると、エージェントは自動で再起動します。",
   "conversation.threads.hold.usageLimit": "プロバイダーの使用上限のリセットを待っています。",
   "conversation.threads.hold.serverBusy": "待機中です。このコンピューターはメモリが許す数のターンを実行します。",
   "conversation.threads.hold.agentBusy": "このエージェントの他の作業が終わるのを待っています。",
@@ -176,9 +180,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "キーを押して話す",
   "conversation.voice.holdToTalk": "長押しで話す",
   "conversation.voice.downloading": "準備中 {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Codex ライブ音声を開始できません",
+  "conversation.voice.liveCodexMissing.title": "GPT ライブ音声を開始できません",
   "conversation.voice.liveCodexMissing.description":
     "このエージェントを実行しているコンピューターに ChatGPT がダウンロードされていません。この会話では OpenBot の音声を使います。",
+  "conversation.voice.geminiFallback.title": "この会話では OpenBot の音声を使います",
+  "conversation.voice.geminiFallback.threads":
+    "このサーバーはスレッドでの Gemini ライブ音声に対応していません。サーバーを実行しているコンピューターの OpenBot を更新してください。",
+  "conversation.voice.geminiFallback.unchecked":
+    "このエージェントで Gemini ライブ音声を使えるか確認できませんでした。後でもう一度お試しください。",
   "conversation.voice.spaceKey": "スペースキー",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -253,8 +262,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "スレッドパネルのサイズを変更",
   "conversation.tasks.section.needsYou": "要対応",
   "conversation.tasks.section.waiting": "待機中",
-  "conversation.tasks.section.unread": "未読",
-  "conversation.tasks.section.read": "既読",
   "conversation.tasks.section.working": "作業中",
   "conversation.tasks.showAll": { one: "すべて表示（{count}）", other: "すべて表示（{count}）" },
   "conversation.tasks.showLess": "表示を減らす",

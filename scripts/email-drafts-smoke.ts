@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImapFlow, type ListResponse } from "imapflow";
 import { chromium, type Page } from "playwright-core";
+import { openRailPage } from "./page-rail-support";
 
 const REPORT_DIRECTORY = join(".openbot-build", "email-drafts-smoke");
 const SAVE_MS = 15_000;
@@ -153,6 +154,21 @@ async function main(): Promise<void> {
   const onlyDraft = (text: string) => (found: StoredDraft[]) =>
     found.length === 1 && found[0] !== undefined && found[0].body.includes(text);
 
+  const waitForInboxMail = (subject: string, label: string) =>
+    until(
+      () =>
+        withImap(target, async (client) => {
+          const lock = await client.getMailboxLock("INBOX");
+          try {
+            return (await client.search({ subject }, { uid: true })) || [];
+          } finally {
+            lock.release();
+          }
+        }),
+      (found) => found.length > 0,
+      label,
+    );
+
   async function step(name: string, run: () => Promise<void>): Promise<boolean> {
     const started = Date.now();
     try {
@@ -199,7 +215,7 @@ async function main(): Promise<void> {
   const replyText = `Reply ${marker}.`;
 
   async function openEmail(): Promise<void> {
-    await page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: "Email", exact: true }).click();
+    await openRailPage(page, "Email");
     await mailboxes.waitFor();
   }
 
@@ -323,19 +339,7 @@ async function main(): Promise<void> {
       (await step("send-deletes-draft-and-delivers", async () => {
         await sendAndWait();
         await until(drafts, (found) => found.length === 0, "no draft after send");
-        await until(
-          () =>
-            withImap(target, async (client) => {
-              const lock = await client.getMailboxLock("INBOX");
-              try {
-                return (await client.search({ subject: `Undo ${marker}` }, { uid: true })) || [];
-              } finally {
-                lock.release();
-              }
-            }),
-          (found) => found.length > 0,
-          "the sent mail in INBOX",
-        );
+        await waitForInboxMail(`Undo ${marker}`, "the sent mail in INBOX");
       }));
 
     await step("reload-flushes-pending-draft", async () => {
@@ -358,19 +362,7 @@ async function main(): Promise<void> {
       await page.getByRole("button", { name: "Send", exact: true }).click();
       await undo.first().waitFor();
       await page.reload();
-      await until(
-        () =>
-          withImap(target, async (client) => {
-            const lock = await client.getMailboxLock("INBOX");
-            try {
-              return (await client.search({ subject: `Leave ${marker}` }, { uid: true })) || [];
-            } finally {
-              lock.release();
-            }
-          }),
-        (found) => found.length > 0,
-        "the mail sent when the page unloads",
-      );
+      await waitForInboxMail(`Leave ${marker}`, "the mail sent when the page unloads");
     });
   } finally {
     await withImap(target, async (client) => {

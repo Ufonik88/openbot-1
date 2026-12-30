@@ -3,9 +3,11 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, EMPTY_HOST_SHARED_INSTRUCTIONS } from "@openbot/contracts/ipc";
-import { Effect } from "effect";
-import type { AgentBrowserHost } from "../src/backend/agent/turn-lifecycle";
-import { completeLines } from "./complete-lines";
+import { readJsonLines } from "./complete-lines";
+import { isProcessAlive } from "./dev-automation/registry-files";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
+import { idleAgentBrowser as browser } from "./provider-fakes/host";
+import { waitFor } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/codex-idle-thread-release-e2e");
 const root = await mkdtemp(join(tmpdir(), "openbot-codex-idle-"));
@@ -19,7 +21,6 @@ const defaultHome = join(home, ".codex");
 process.env.HOME = home;
 process.env.CODEX_HOME = defaultHome;
 process.env.OPENBOT_CODEX_PATH = fakeCodex;
-process.env.OPENBOT_FAKE_CODEX_LOG = logPath;
 process.env.OPENBOT_FAKE_CODEX_CONTROL = controlPath;
 mkdirSync(defaultHome, { recursive: true });
 
@@ -29,21 +30,18 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 
-const FAKE_CODEX = `#!/usr/bin/env node
-const fs = require("node:fs");
+const FAKE_CODEX = fakeCodexProgram({
+  version: "0.163.0",
+  logPath,
+  setup: `const fs = require("node:fs");
 const path = require("node:path");
-if (process.argv.includes("--version")) {
-  process.stdout.write("codex-cli 0.163.0\\n");
-  process.exit(0);
-}
 const codexHome = process.env.CODEX_HOME;
 const rolloutsPath = path.join(codexHome, "fake-rollouts.json");
 const rollouts = () => { try { return JSON.parse(fs.readFileSync(rolloutsPath, "utf8")); } catch { return []; } };
 const hasRollout = (threadId) => rollouts().some((turn) => turn.threadId === threadId);
 const control = () => { try { return JSON.parse(fs.readFileSync(process.env.OPENBOT_FAKE_CODEX_CONTROL, "utf8")); } catch { return {}; } };
-const log = (entry) => fs.appendFileSync(process.env.OPENBOT_FAKE_CODEX_LOG, JSON.stringify({ pid: process.pid, ...entry }) + "\\n");
-log({ start: true });
-const config = { config: { mcp_servers: {} }, layers: [{ name: { type: "user", file: "/fake/.codex/config.toml", profile: null }, version: "1", config: { mcp_servers: {} } }] };
+const logOwn = (entry) => log({ pid: process.pid, ...entry });
+logOwn({ start: true });
 const loaded = new Set();
 const efforts = new Map();
 const models = new Map();
@@ -55,38 +53,27 @@ const openEffort = (threadId, params) => {
 const settings = (threadId) => ({ model: models.get(threadId), reasoningEffort: efforts.get(threadId) ?? null });
 const archivedPath = path.join(codexHome, "fake-archived.json");
 const archived = () => { try { return new Set(JSON.parse(fs.readFileSync(archivedPath, "utf8"))); } catch { return new Set(); } };
-const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify([...threads]));
-let buffer = "";
-let threads = 0;
-let turns = 0;
-process.stdout.on("error", (error) => {
-  if (error.code === "EPIPE") process.exit(0);
-  throw error;
-});
-const write = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
-const answer = (message) => {
-  const params = message.params || {};
-  switch (message.method) {
-    case "initialize": return write({ id: message.id, result: {} });
-    case "account/read": return write({ id: message.id, result: { account: { type: "chatgpt", email: "codex@example.com" } } });
-    case "account/rateLimits/read": return write({ id: message.id, result: { rateLimits: { limitId: "codex", primary: null, secondary: null }, rateLimitsByLimitId: null } });
-    case "model/list": return write({ id: message.id, result: { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }, { model: "local-plain", defaultReasoningEffort: "none", supportedReasoningEfforts: [] }] } });
-    case "plugin/list": return write({ id: message.id, result: { marketplaces: [] } });
-    case "config/read": return write({ id: message.id, result: config });
-    case "config/batchWrite": return write({ id: message.id, result: {} });
+const saveArchived = (threads) => fs.writeFileSync(archivedPath, JSON.stringify([...threads]));`,
+  cases: `    case "initialize": {
+      const send = () => (control().holdSharedStart && params.clientInfo?.name === "openbot" ? setTimeout(send, 25) : reply(message, {}));
+      return send();
+    }
+    case "thread/read":
+    case "turn/interrupt": return refuse(message);
+    case "model/list": return reply(message, { data: [{ model: "gpt-5.5", displayName: "GPT-5.5" }, { model: "local-plain", defaultReasoningEffort: "none", supportedReasoningEfforts: [] }] });
     case "thread/start": {
       const id = "thread-" + process.pid + "-" + (++threads);
       openEffort(id, params);
       loaded.add(id);
-      return write({ id: message.id, result: { thread: { id, turns: [] } } });
+      return reply(message, { thread: { id, turns: [] } });
     }
     case "thread/realtime/start": {
       const threadId = params.threadId;
-      write({ id: message.id, result: {} });
+      reply(message, {});
       write({ method: "thread/realtime/sdp", params: { threadId, sdp: "answer" } });
       return write({ method: "thread/realtime/transcript/delta", params: { threadId, role: "user", delta: "Where is" } });
     }
-    case "thread/realtime/stop": return write({ id: message.id, result: {} });
+    case "thread/realtime/stop": return reply(message, {});
     case "thread/resume":
       if (control().heldThread === params.threadId)
         return write({ id: message.id, error: { code: -32600, message: "thread " + params.threadId + " already has an active writer" } });
@@ -97,16 +84,19 @@ const answer = (message) => {
       openEffort(params.threadId, params);
       if (control().refuseResume) return write({ id: message.id, error: { code: -32603, message: "The resume failed." } });
       loaded.add(params.threadId);
-      return write({ id: message.id, result: { ...settings(params.threadId), thread: { id: params.threadId, turns: [] } } });
+      return reply(message, { ...settings(params.threadId), thread: { id: params.threadId, turns: [] } });
     case "thread/unsubscribe":
       if (control().exitOnRelease === params.threadId) process.exit(1);
       loaded.delete(params.threadId);
-      return write({ id: message.id, result: { status: "unsubscribed" } });
+      return reply(message, { status: "unsubscribed" });
     case "thread/unarchive": {
+      const lostFile = control().lostArchive === params.threadId;
       const threads = archived();
-      threads.delete(params.threadId);
+      if (!lostFile) threads.delete(params.threadId);
       saveArchived(threads);
-      return write({ id: message.id, result: {} });
+      if (lostFile || control().restoredElsewhere === params.threadId)
+        return write({ id: message.id, error: { code: -32600, message: "no archived rollout found for thread id " + params.threadId } });
+      return reply(message, {});
     }
     case "thread/archive":
       if (control().otherWriter || control().heldThread === params.threadId)
@@ -114,34 +104,33 @@ const answer = (message) => {
       loaded.delete(params.threadId);
       saveArchived(archived().add(params.threadId));
       return setTimeout(() => {
-        write({ id: message.id, result: {} });
-        log({ answered: message.method, threadId: params.threadId });
+        reply(message, {});
+        logOwn({ answered: message.method, threadId: params.threadId });
       }, 200);
     case "thread/backgroundTerminals/list": {
       const send = () => {
         if (control().holdList) return setTimeout(send, 25);
         const data = control().terminals ? [{ itemId: "item-1", processId: "1", command: "npm run dev", cwd: "/" }] : [];
-        write({ id: message.id, result: { data, nextCursor: null } });
-        log({ answered: message.method, threadId: params.threadId });
+        reply(message, { data, nextCursor: null });
+        logOwn({ answered: message.method, threadId: params.threadId });
       };
       return send();
     }
-    case "thread/items/list": return write({ id: message.id, result: { data: [], nextCursor: null } });
     case "thread/turns/list": {
-      const last = rollouts().findLast((turn) => turn.threadId === params.threadId);
-      return write({ id: message.id, result: { data: last ? [{ id: last.turnId, startedAt: last.startedAt, items: [] }] : [], nextCursor: null } });
+      const turns = rollouts().filter((turn) => turn.threadId === params.threadId).reverse().slice(0, params.limit);
+      const items = (turn) => (params.itemsView === "notLoaded" || turn.compaction ? [] : [{ type: "userMessage", id: "item-" + turn.turnId, content: [] }]);
+      return reply(message, { data: turns.map((turn) => ({ id: turn.turnId, startedAt: turn.startedAt, items: items(turn) })), nextCursor: null });
     }
     case "turn/start": {
       if (!loaded.has(params.threadId))
         return write({ id: message.id, error: { code: -32600, message: "thread not found: " + params.threadId } });
       if (params.effort) efforts.set(params.threadId, params.effort);
       if (params.model) models.set(params.threadId, params.model);
-      log({ served: params.model, effort: efforts.get(params.threadId) ?? null, threadId: params.threadId });
+      logOwn({ served: params.model, effort: efforts.get(params.threadId) ?? null, threadId: params.threadId });
       const turnId = "turn-" + process.pid + "-" + (++turns);
-      if (JSON.stringify(params.input).includes("earlier runs and messages in this routine thread")) log({ earlierRuns: true, threadId: params.threadId });
-      if (JSON.stringify(params.input).includes("HARBOR-42")) log({ channelText: true, threadId: params.threadId });
-      write({ id: message.id, result: { turn: { id: turnId, status: "inProgress", items: [] } } });
-      write({ method: "turn/started", params: { threadId: params.threadId, turn: { id: turnId } } });
+      if (JSON.stringify(params.input).includes("earlier runs and messages in this routine thread")) logOwn({ earlierRuns: true, threadId: params.threadId });
+      if (JSON.stringify(params.input).includes("HARBOR-42")) logOwn({ channelText: true, threadId: params.threadId });
+      startTurn(message, turnId);
       if (control().subagent) {
         const child = "child-of-" + params.threadId;
         const item = { type: "subAgentActivity", id: "spawn-" + turnId, agentThreadId: child, kind: "started" };
@@ -155,7 +144,7 @@ const answer = (message) => {
           }
           if (control().subagent) return setTimeout(endChild, 25);
           write({ method: "turn/completed", params: { threadId: child, turn: { id: "child-" + turnId, status: "completed" } } });
-          log({ sent: "turn/completed", threadId: child });
+          logOwn({ sent: "turn/completed", threadId: child });
         };
         setTimeout(endChild, 25);
       }
@@ -167,37 +156,17 @@ const answer = (message) => {
           const tokens = { totalTokens: 21000, inputTokens: 20000, cachedInputTokens: 0, outputTokens: 1000, reasoningOutputTokens: 0 };
           write({ method: "thread/tokenUsage/updated", params: { threadId: params.threadId, turnId, tokenUsage: { total: tokens, last: tokens, modelContextWindow: 272000 } } });
         }
-        const item = { type: "agentMessage", id: "message-" + turnId, text: "Done.", phase: "final_answer" };
-        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
-        write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "completed" } } });
-        log({ sent: "turn/completed", threadId: params.threadId });
+        finish(params.threadId, turnId);
+        logOwn({ sent: "turn/completed", threadId: params.threadId });
       };
       setTimeout(complete, 50);
       return;
-    }
-    default:
-      return write({ id: message.id, error: { code: -32601, message: "Method not found: " + message.method } });
-  }
-};
-process.stdin.setEncoding("utf8");
-process.stdin.on("data", (chunk) => {
-  buffer += chunk;
-  let newline = buffer.indexOf("\\n");
-  while (newline >= 0) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (line) {
-      const message = JSON.parse(line);
-      const instructions = (message.params || {}).developerInstructions;
-      const rules = instructions ? { rules: instructions.match(/SHARED-RULE-\\w+/)?.[0] ?? null } : {};
-      log({ method: message.method ?? null, threadId: (message.params || {}).threadId ?? null, ...rules });
-      if (message.method && message.id !== undefined) answer(message);
-      else if (String(message.id).startsWith("read-")) log({ subagentRead: message.result?.success === true, threadId: message.id.slice("read-".length) });
-    }
-    newline = buffer.indexOf("\\n");
-  }
+    }`,
+  onMessage: `const turnInput = message.method === "turn/start" ? JSON.stringify(message.params.input) : "";
+    const rules = turnInput.includes("<openbot_agent_context>") ? { rules: turnInput.match(/SHARED-RULE-\\w+/)?.[0] ?? null } : {};
+    logOwn({ method: message.method ?? null, threadId: (message.params || {}).threadId ?? null, ...rules });
+    if (!message.method && String(message.id).startsWith("read-")) logOwn({ subagentRead: message.result?.success === true, threadId: message.id.slice("read-".length) });`,
 });
-`;
 
 interface ProtocolLine {
   pid: number;
@@ -242,6 +211,7 @@ interface Report {
   backgroundTerminal?: { thread: string; checksWhileHeld: number; releasedWhileHeld: boolean };
   race?: { thread: string; turnResumed: boolean; releasedAfterTurnEnd: boolean };
   voice?: { resumedWhileSpeaking: boolean; turnsBeforeHangup: number; reusedAfterHangup: boolean };
+  voiceAfterIdleStop?: { startedBeforeSharedCodex: boolean; sharedCodexStarting: boolean; next: ResumedTurn };
   transcribedVoice?: { resumes: number; turnsWhilePreparing: number; next: ResumedTurn };
   refreshedVoice?: { resumes: number; turnsWhilePreparing: number; next: ResumedTurn };
   limit?: {
@@ -252,15 +222,21 @@ interface Report {
   };
   sharedRules?: {
     unchangedKept: boolean;
-    keptWithTerminal: boolean;
-    replacedAfterTerminal: boolean;
-    keptAfterReplacement: boolean;
-    keptAfterRevert: boolean;
+    sentWithTerminal: boolean;
+    sentOnce: boolean;
+    revertSendsNothing: boolean;
     droppedWhenOff: boolean;
     toolsForSubagentAfterRelease: boolean;
-    keptWithSubagentAfterRelease: boolean;
-    replacedAfterSubagent: boolean;
-    replacedAfterRestart: boolean;
+    sentWithSubagentAfterRelease: boolean;
+    keptAfterSubagent: boolean;
+    sentAfterRestart: boolean;
+  };
+  switchedOffApp?: {
+    keptDuringTurn: boolean;
+    keptWithTerminal: boolean;
+    keptWithSubagent: boolean;
+    otherChatKept: boolean;
+    nextSessionKept: boolean;
   };
   delete?: { thread: string; archivedBeforeReturn: boolean; workspaceRemoved: boolean };
   archivedThreads?: {
@@ -274,6 +250,12 @@ interface Report {
     restoredBeforeCodexStartKept: boolean;
     continuedInOtherAppKept: boolean;
     openThreadKept: boolean;
+    afterSkillChange: {
+      sessionInactive: boolean;
+      savedForStoppedCodex: boolean;
+      continuedInOtherAppKept: boolean;
+      restoredBeforeCodexStartKept: boolean;
+    };
   };
   heldRoutine?: {
     ranInNewSession: boolean;
@@ -284,6 +266,14 @@ interface Report {
     typedReplyRefused: boolean;
     typedReplyKeptSession: boolean;
     freeRoutineKeptSession: boolean;
+  };
+  lostArchiveRoutine?: {
+    ranInNewSession: boolean;
+    gotEarlierRuns: boolean;
+    nextRunKeptSession: boolean;
+    restoredElsewhereKeptSession: boolean;
+    refusedAfterRestoreKeptSession: boolean;
+    errors: number;
   };
   heldChannelRoutine?: {
     typedMessageRefused: boolean;
@@ -304,46 +294,9 @@ interface Report {
 }
 
 const report: Report = { passed: false };
-const unused = () => Effect.die(new Error("Not used by this check."));
-const browser: AgentBrowserHost = {
-  listTabs: () => [],
-  toolCanUseTab: () => false,
-  beginTakeover: unused,
-  endTakeover: () => {},
-  userControlTabFor: () => null,
-  awaitUserControlRelease: unused,
-  resolveUploadTarget: unused,
-  handleDynamicTool: unused,
-  onChanged: () => () => {},
-  onControlChanged: () => () => {},
-  onDocumentChanged: () => () => {},
-  clearControls: () => {},
-  endControl: () => {},
-  close: () => Effect.void,
-  clearAgentSession: () => Effect.void,
-  shareTab: () => undefined,
-  unshareThread: () => undefined,
-  agentTab: () => null,
-};
 
 function protocol(): ProtocolLine[] {
-  try {
-    return completeLines(readFileSync(logPath, "utf8"))
-      .filter(Boolean)
-      .map((line): ProtocolLine => JSON.parse(line));
-  } catch {
-    return [];
-  }
-}
-
-async function waitFor<T>(label: string, read: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = read();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${label}.`);
-    await new Promise((done) => setTimeout(done, 25));
-  }
+  return readJsonLines(logPath);
 }
 
 const control = (value: {
@@ -353,12 +306,15 @@ const control = (value: {
   holdAssignments?: boolean;
   otherWriter?: boolean;
   heldThread?: string;
+  lostArchive?: string;
+  restoredElsewhere?: string;
   subagent?: boolean;
   subagentReads?: boolean;
   exitOnRelease?: string;
   usage?: boolean;
   keepsLoaded?: boolean;
   refuseResume?: boolean;
+  holdSharedStart?: boolean;
 }) => writeFileSync(controlPath, JSON.stringify(value));
 const requested = (method: string, threadId: string, from = 0) =>
   protocol()
@@ -374,7 +330,7 @@ await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 let sharedInstructions = EMPTY_HOST_SHARED_INSTRUCTIONS;
 
 async function startApp(
-  codexIdleSessions: { releaseAfterMs: number; idleLimit: number },
+  codexIdleSessions: { releaseAfterMs: number; idleLimit: number; retiredAppReleaseMs?: number },
   providerIdleRelease?: { afterMs: number; checkMs: number },
 ) {
   const database = new OpenBotDatabase(userData);
@@ -486,7 +442,7 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
     const session = app.store.activeProviderSession(agentId)?.externalSessionId ?? "";
     const started = protocol()
       .slice(from)
-      .find((line) => line.method === "thread/start");
+      .find((line) => line.method === "turn/start" && line.threadId === session);
     return { session, kept: session === before, rules: started?.rules };
   };
 
@@ -494,9 +450,9 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
   control({ terminals: true });
   save("SHARED-RULE-NEW");
   const withTerminal = await turn();
-  const keptWithTerminal = withTerminal.kept && count("thread/archive", thread) === 0;
+  const sentWithTerminal =
+    withTerminal.kept && withTerminal.rules === "SHARED-RULE-NEW" && count("thread/archive", thread) === 0;
   control({});
-  const replaced = await turn();
   const next = await turn();
   save("SHARED-RULE-OTHER");
   save("SHARED-RULE-NEW");
@@ -518,7 +474,10 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
   control({ subagent: true });
   save("SHARED-RULE-SUBAGENT");
   const withSubagent = await turn();
-  const keptWithSubagentAfterRelease = withSubagent.kept && count("thread/archive", delegating.session) === 0;
+  const sentWithSubagentAfterRelease =
+    withSubagent.kept &&
+    withSubagent.rules === "SHARED-RULE-SUBAGENT" &&
+    count("thread/archive", delegating.session) === 0;
   control({});
   await waitFor(
     "both turns of the subagent to end",
@@ -534,16 +493,84 @@ async function changeSharedRules(): Promise<NonNullable<Report["sharedRules"]>> 
   const restarted = await turn();
   save("", false);
   return {
-    unchangedKept: unchanged.kept,
-    keptWithTerminal,
-    replacedAfterTerminal: !replaced.kept && replaced.rules === "SHARED-RULE-NEW",
-    keptAfterReplacement: next.kept,
-    keptAfterRevert: reverted.kept,
-    droppedWhenOff: !off.kept && off.rules === null,
+    unchangedKept: unchanged.kept && unchanged.rules === undefined,
+    sentWithTerminal,
+    sentOnce: next.kept && next.rules === undefined,
+    revertSendsNothing: reverted.kept && reverted.rules === undefined,
+    droppedWhenOff: off.kept && off.rules === null,
     toolsForSubagentAfterRelease: read.subagentRead === true,
-    keptWithSubagentAfterRelease,
-    replacedAfterSubagent: !afterSubagent.kept && afterSubagent.rules === "SHARED-RULE-SUBAGENT",
-    replacedAfterRestart: !restarted.kept && restarted.rules === "SHARED-RULE-LATER",
+    sentWithSubagentAfterRelease,
+    keptAfterSubagent: afterSubagent.kept && afterSubagent.rules === undefined,
+    sentAfterRestart: restarted.kept && restarted.rules === "SHARED-RULE-LATER",
+  };
+}
+
+async function switchOffAppDuringTurn(): Promise<NonNullable<Report["switchedOffApp"]>> {
+  await runCauseEffect(app.agents.stop());
+  app.database.close();
+  app = await startApp({ releaseAfterMs: 10 * 60_000, idleLimit: 10, retiredAppReleaseMs: 20 });
+  await runCauseEffect(app.agents.initialize());
+  await waitFor("Codex to be ready for the app", () => app.agents.getStatus().phase === "ready");
+  const servers = await runCauseEffect(
+    app.agents.saveMcpServer({
+      config: {
+        id: "",
+        name: "notes",
+        transport: "stdio",
+        enabled: false,
+        command: "notes-app",
+        args: [],
+        env: [],
+        envPassthrough: [],
+        workingDirectory: "",
+        url: "",
+        headers: [],
+      },
+    }),
+  );
+  const mcpServerId = servers.find(({ name }) => name === "notes")?.id ?? "";
+  const { agentId, thread } = await createAgent(app, "Apps");
+  const from = protocol().length;
+  const released = () => count("thread/unsubscribe", thread, from) > 0;
+  const checks = () => count("thread/backgroundTerminals/list", thread, from);
+  control({ holdTurns: true, subagent: true });
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Start a server." }));
+  await waitFor("the turn that uses the app", () => count("turn/start", thread, from) > 0);
+  await waitFor("the running message", () =>
+    app.agents.listQueue(agentId).deliveries.some((delivery) => delivery.status === "running"),
+  );
+  await runCauseEffect(app.agents.setMcpServerEnabled({ mcpServerId, enabled: false }));
+  const keptDuringTurn = !released();
+  control({ subagent: true });
+  await waitFor("the turn to end", () => idle(app, agentId));
+  const other = await createAgent(app, "Other");
+  await nextTurn(app, other.agentId, other.thread);
+  control({ terminals: true });
+  const child = `child-of-${thread}`;
+  const keptWithSubagent = !released();
+  await waitFor("the subagent to end", () =>
+    protocol()
+      .slice(from)
+      .some((line) => line.sent && line.threadId === child),
+  );
+  const held = checks();
+  await waitFor("two more terminal checks", () => checks() >= held + 2);
+  const keptWithTerminal = !released();
+  control({});
+  await waitFor("the release after the background work", released);
+  const otherChatKept = count("thread/unsubscribe", other.thread, from) === 0;
+  await runCauseEffect(app.agents.sendMessage({ agentId, text: "Continue without the app." }));
+  const session = await waitFor("the next message to end", () => {
+    const current = app.store.activeProviderSession(agentId)?.externalSessionId;
+    return current && current !== thread && count("turn/start", current) > 0 && idle(app, agentId) ? current : null;
+  });
+  const again = await nextTurn(app, agentId, session);
+  return {
+    keptDuringTurn,
+    keptWithTerminal,
+    keptWithSubagent,
+    otherChatKept,
+    nextSessionKept: again.sameSession && !again.resumedBeforeTurn && again.newThreads === 0,
   };
 }
 
@@ -566,23 +593,13 @@ function pendingArchives(): string[] {
   }
 }
 
-function addRolloutTurn(threadId: string, startedAt: number): void {
+function addRolloutTurn(threadId: string, startedAt: number, compaction = false): void {
   const path = join(defaultHome, "fake-rollouts.json");
   const turns = JSON.parse(readFileSync(path, "utf8"));
-  writeFileSync(path, JSON.stringify([...turns, { threadId, turnId: `added-${threadId}`, startedAt }]));
+  writeFileSync(path, JSON.stringify([...turns, { threadId, turnId: `added-${threadId}`, startedAt, compaction }]));
 }
 
-function codexRuns(): boolean {
-  return protocol().some((line) => {
-    if (!line.start) return false;
-    try {
-      process.kill(line.pid, 0);
-      return true;
-    } catch {
-      return false;
-    }
-  });
-}
+const codexRuns = () => protocol().some((line) => line.start && isProcessAlive(line.pid));
 
 async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>> {
   const { agentId } = await createAgent(app, "Threads");
@@ -676,6 +693,20 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   control({});
   const restoredAfterRefusedArchive = await restore(first);
 
+  const changed = await startThread("Archive after a skill change.");
+  const changedLater = await startThread("Archive after a skill change, with Codex stopped.");
+  const changedContinued = await startThread("Continue in another app after a skill change.");
+  const changedKept = await startThread("Restore after a skill change.");
+  const compacted = await startThread("Archive a compacted chat after a skill change.");
+  addRolloutTurn(compacted.thread, Math.floor(Date.now() / 1000), true);
+  await runCauseEffect(app.agents.skillsChanged(agentId, "manual"));
+  const inactive = ({ threadId }: Thread) => app.database.activeProviderSession(threadId, "codex") === null;
+  const sessionInactive = [changed, changedLater, changedContinued, changedKept].every(inactive);
+  await close(changed);
+  await waitFor("the archive after a skill change", () => archives(changed.thread) === 1);
+  await close(compacted);
+  await waitFor("the archive of a compacted chat", () => archives(compacted.thread) === 1);
+
   const later = await startThread("Archive later.");
   const kept = await startThread("Restore before Codex starts.");
   const continued = await startThread("Continue in another app.");
@@ -696,10 +727,19 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
   await waitFor("the second saved archive", () => pendingArchives().includes(kept.thread));
   app.agents.reopenTask({ agentId, taskId: kept.taskId });
   await waitFor("the drop of the second saved archive", () => !pendingArchives().includes(kept.thread));
+  for (const thread of [changedLater, changedContinued, changedKept]) await close(thread);
+  await waitFor("the saved archives after a skill change", () =>
+    [changedLater, changedContinued, changedKept].every(({ thread }) => pendingArchives().includes(thread)),
+  );
+  const savedForStoppedCodex = archives(changedLater.thread) === 0;
+  addRolloutTurn(changedContinued.thread, Math.floor(Date.now() / 1000));
+  app.agents.reopenTask({ agentId, taskId: changedKept.taskId });
+  await waitFor("the drop of a saved inactive archive", () => !pendingArchives().includes(changedKept.thread));
   await runCauseEffect(app.agents.sendMessage({ agentId, text: "Start Codex." }));
   await waitFor("the archive after the Codex start", () => archives(later.thread, laterFrom) === 1);
   await waitFor("the last turn to end", () => idle(app, agentId));
   await waitFor("the end of the saved archives", () => pendingArchives().length === 0);
+  await waitFor("the archive after a skill change and a Codex start", () => archives(changedLater.thread) === 1);
 
   return {
     archivedWhileAgentWorks,
@@ -712,11 +752,16 @@ async function archiveThreads(): Promise<NonNullable<Report["archivedThreads"]>>
     restoredBeforeCodexStartKept: archives(kept.thread) === 0,
     continuedInOtherAppKept: archives(continued.thread) === 0,
     openThreadKept: archives(open.thread) === 0 && count("thread/unsubscribe", open.thread) > 0,
+    afterSkillChange: {
+      sessionInactive,
+      savedForStoppedCodex,
+      continuedInOtherAppKept: archives(changedContinued.thread) === 0,
+      restoredBeforeCodexStartKept: archives(changedKept.thread) === 0,
+    },
   };
 }
 
-async function runHeldRoutine(): Promise<NonNullable<Report["heldRoutine"]>> {
-  const { agentId } = await createAgent(app, "Routines");
+function routineRunner(agentId: string) {
   const create = (name: string) =>
     app.agents.createRoutine({
       agentId,
@@ -745,7 +790,48 @@ async function runHeldRoutine(): Promise<NonNullable<Report["heldRoutine"]>> {
     );
     return { status: status(), session, from };
   };
+  return { create, taskOf, sessionOf, run };
+}
 
+async function runLostArchiveRoutine(): Promise<NonNullable<Report["lostArchiveRoutine"]>> {
+  const { agentId } = await createAgent(app, "Archives");
+  const { create, run, sessionOf } = routineRunner(agentId);
+  const errorsFrom = app.errors.length;
+  const lost = create("Lighthouse check");
+  const first = await run(lost);
+  await waitFor("the archive of the routine session", () => count("thread/archive", first.session) > 0);
+  control({ lostArchive: first.session });
+  const second = await run(lost);
+  const third = await run(lost);
+
+  const elsewhere = create("Ferry check");
+  const before = await run(elsewhere);
+  control({ restoredElsewhere: before.session });
+  const after = await run(elsewhere);
+  const errors = app.errors.length - errorsFrom;
+
+  control({ restoredElsewhere: before.session, refuseResume: true });
+  await runCauseEffect(app.agents.testRoutine({ agentId, routineId: elsewhere }));
+  await waitFor("the refused resume of the restored session", () => app.errors.length > errorsFrom + errors);
+  app.errors.splice(errorsFrom + errors);
+  const refusedAfterRestoreKeptSession = sessionOf(elsewhere) === before.session;
+  control({});
+
+  return {
+    ranInNewSession: second.status === "succeeded" && second.session !== first.session,
+    gotEarlierRuns: protocol()
+      .slice(second.from)
+      .some((line) => line.earlierRuns && line.threadId === second.session),
+    nextRunKeptSession: third.status === "succeeded" && third.session === second.session,
+    restoredElsewhereKeptSession: after.status === "succeeded" && after.session === before.session,
+    refusedAfterRestoreKeptSession,
+    errors,
+  };
+}
+
+async function runHeldRoutine(): Promise<NonNullable<Report["heldRoutine"]>> {
+  const { agentId } = await createAgent(app, "Routines");
+  const { create, taskOf, sessionOf, run } = routineRunner(agentId);
   const held = create("Harbor check");
   const first = await run(held);
   control({ heldThread: first.session });
@@ -995,6 +1081,30 @@ async function stopDuringStatusReads(): Promise<NonNullable<Report["statusReads"
   return { threadsWithUsage, stoppedDuringReads, next: await nextTurn(app, agentId, thread) };
 }
 
+async function callAfterIdleStop(): Promise<NonNullable<Report["voiceAfterIdleStop"]>> {
+  const { agentId, thread } = await createAgent(app, "Recall");
+  await waitFor("Codex to stop before the live voice call", () => !codexRuns());
+  control({ holdSharedStart: true });
+  const from = protocol().length;
+  const starting = runCauseEffect(app.agents.startLiveVoice({ agentId, sdp: "offer" }, null));
+  const startedBeforeSharedCodex = await waitFor(
+    "the live voice call to start before the shared Codex",
+    () =>
+      protocol()
+        .slice(from)
+        .some((line) => line.method === "thread/realtime/start"),
+    5_000,
+  ).catch(() => false);
+  const sharedCodexStarting =
+    protocol()
+      .slice(from)
+      .filter((line) => line.method === "initialize").length === 2;
+  control({});
+  const call = await starting;
+  await runCauseEffect(app.agents.stopLiveVoice(call.sessionId));
+  return { startedBeforeSharedCodex, sharedCodexStarting, next: await nextTurn(app, agentId, thread) };
+}
+
 control({});
 let app = await startApp({ releaseAfterMs: 300, idleLimit: 1 });
 const errors: Report["errors"] = [];
@@ -1116,6 +1226,9 @@ try {
   errors.push(...app.errors.splice(0));
   report.sharedRules = await changeSharedRules();
 
+  report.switchedOffApp = await switchOffAppDuringTurn();
+  errors.push(...app.errors.splice(0));
+
   const deleted = await createAgent(app, "Delete");
   const workspace = app.store.list().find((agent) => agent.id === deleted.agentId)?.workspacePath ?? "";
   const deleteFrom = protocol().length;
@@ -1135,6 +1248,7 @@ try {
   await runCauseEffect(app.agents.initialize());
   await waitFor("Codex to be ready for the threads", () => app.agents.getStatus().phase === "ready");
   report.heldRoutine = await runHeldRoutine();
+  report.lostArchiveRoutine = await runLostArchiveRoutine();
   report.heldChannelRoutine = await runHeldChannelRoutine();
   report.archivedThreads = await archiveThreads();
   errors.push(...app.errors);
@@ -1145,6 +1259,7 @@ try {
   await runCauseEffect(app.agents.initialize());
   await waitFor("Codex to be ready for the status reads", () => app.agents.getStatus().phase === "ready");
   report.statusReads = await stopDuringStatusReads();
+  report.voiceAfterIdleStop = await callAfterIdleStop();
   errors.push(...app.errors);
   report.errors = errors;
 
@@ -1175,6 +1290,7 @@ try {
         voice.next.newThreads === 0 &&
         !voice.next.resumedBeforeTurn,
     ) &&
+    Object.values(report.switchedOffApp).every(Boolean) &&
     report.delete.archivedBeforeReturn &&
     report.delete.workspaceRemoved &&
     report.archivedThreads.archivedWhileAgentWorks &&
@@ -1190,11 +1306,21 @@ try {
     report.archivedThreads.restoredBeforeCodexStartKept &&
     report.archivedThreads.continuedInOtherAppKept &&
     report.archivedThreads.openThreadKept &&
+    Object.values(report.archivedThreads.afterSkillChange).every(Boolean) &&
     Object.values(report.heldRoutine).every(Boolean) &&
+    report.lostArchiveRoutine.ranInNewSession &&
+    report.lostArchiveRoutine.gotEarlierRuns &&
+    report.lostArchiveRoutine.nextRunKeptSession &&
+    report.lostArchiveRoutine.restoredElsewhereKeptSession &&
+    report.lostArchiveRoutine.refusedAfterRestoreKeptSession &&
+    report.lostArchiveRoutine.errors === 0 &&
     Object.values(report.heldChannelRoutine).every(Boolean) &&
     report.statusReads.threadsWithUsage === 1 &&
     report.statusReads.stoppedDuringReads &&
     resumedCleanly(report.statusReads.next) &&
+    report.voiceAfterIdleStop.startedBeforeSharedCodex &&
+    report.voiceAfterIdleStop.sharedCodexStarting &&
+    resumedCleanly(report.voiceAfterIdleStop.next) &&
     errors.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

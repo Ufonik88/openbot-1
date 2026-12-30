@@ -52,9 +52,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Modellen zijn beschikbaar nadat een agent-CLI verbinding maakt.",
   "conversation.header.modelNextTurn": "Na deze beurt",
   "conversation.header.modelNextTurnDetail": "{running} maakt deze beurt af. {next} begint bij de volgende.",
-  "conversation.header.modelAfterThreads": "Na zijthreads",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} begint als de zijthreads klaar zijn. Tot dan wachten nieuwe berichten.",
+  "conversation.header.modelAfterWork": "Na ander werk",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} begint als het andere werk van de agent klaar is, zoals een zijthread of een kanaaltaak. Tot dan wachten nieuwe berichten.",
+  "conversation.header.modelAfterBackground": "Na achtergrondwerk",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} begint als het achtergrondwerk klaar is. Tot dan beantwoordt {running} nieuwe berichten.",
   "conversation.header.modelKeepRunning": "{running} houden",
   "conversation.header.modelSwitching": "Wisselen…",
   "conversation.sidePanel.label": "Zijpaneel",
@@ -145,7 +148,8 @@ export const messages = {
   "conversation.threads.error.delete": "Kan de thread niet verwijderen.",
   "conversation.threads.state.queued": "Wachten",
   "conversation.threads.state.failed": "Mislukt",
-  "conversation.threads.hold.agentRestarting": "Wachten tot de agent herstart.",
+  "conversation.threads.hold.agentRestarting":
+    "Wachten. De agent herstart vanzelf wanneer de lopende taken klaar zijn.",
   "conversation.threads.hold.usageLimit": "Wachten tot de gebruikslimiet van de aanbieder wordt gereset.",
   "conversation.threads.hold.serverBusy": "Wachten. Deze computer voert zoveel beurten uit als het geheugen toelaat.",
   "conversation.threads.hold.agentBusy": "Wachten tot ander werk van deze agent klaar is.",
@@ -180,9 +184,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Druk om te praten",
   "conversation.voice.holdToTalk": "Houd ingedrukt om te praten",
   "conversation.voice.downloading": "Voorbereiden {progress}%",
-  "conversation.voice.liveCodexMissing.title": "Codex live spraak kan niet starten",
+  "conversation.voice.liveCodexMissing.title": "GPT live spraak kan niet starten",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT is niet gedownload op de computer waarop deze agent draait. Dit gesprek gebruikt de stem van OpenBot.",
+  "conversation.voice.geminiFallback.title": "Dit gesprek gebruikt de stem van OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Deze server ondersteunt geen Gemini live spraak in threads. Werk OpenBot bij op de computer waarop de server draait.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot kon niet controleren of deze agent Gemini live spraak kan gebruiken. Probeer het later opnieuw.",
   "conversation.voice.spaceKey": "Spatiebalk",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -257,8 +266,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "Formaat van threadpaneel wijzigen",
   "conversation.tasks.section.needsYou": "Heeft je nodig",
   "conversation.tasks.section.waiting": "Wacht",
-  "conversation.tasks.section.unread": "Ongelezen",
-  "conversation.tasks.section.read": "Gelezen",
   "conversation.tasks.section.working": "Bezig",
   "conversation.tasks.showAll": { one: "Alles tonen ({count})", other: "Alles tonen ({count})" },
   "conversation.tasks.showLess": "Minder tonen",

@@ -73,9 +73,17 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google a envoyé une réponse qu’OpenBot ne peut pas lire. Réessayez.",
   "error.voice.geminiLive.connectionLost":
     "La voix en direct Gemini a perdu la connexion. Réactivez le micro pour la relancer.",
+  "error.voice.server.routeOff": "Le serveur vocal n’est pas configuré pour cela. Vérifiez Réglages → Voix.",
+  "error.voice.server.keyRefused": "{host} a refusé la clé API.",
+  "error.voice.server.invalidAnswer": "{host} n’a pas envoyé de réponse compatible OpenAI.",
+  "error.voice.server.invalidAudio":
+    "{host} a envoyé un son qu’OpenBot ne peut pas lire. Utilisez un serveur qui envoie du WAV.",
+  "error.voice.server.tooLarge": "La réponse de {host} est trop volumineuse.",
   "error.voice.server.modelUnsupported":
     "{host} ne peut pas transcrire avec {model}. Dans Réglages → Voix, choisissez un autre modèle de dictée pour le serveur vocal.",
   "error.voice.server.speechModelUnsupported":
     "{host} ne peut pas lire les réponses à voix haute avec {model}. Dans Réglages → Voix, choisissez un autre modèle de réponses vocales pour le serveur vocal.",
   "error.voice.server.noModels": "{host} ne propose aucun modèle de dictée ou de réponses vocales. Vérifiez l’adresse.",
+  "error.voice.server.httpsRequired":
+    "iOS n’autorise pas les connexions http:// vers {host}. Utilisez une adresse https://.",
 } as const satisfies PartialTranslation<typeof source>;

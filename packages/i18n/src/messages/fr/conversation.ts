@@ -53,9 +53,12 @@ export const messages = {
   "conversation.header.modelsUnavailable": "Les modèles sont disponibles après la connexion d’une CLI d’agent.",
   "conversation.header.modelNextTurn": "Après ce tour",
   "conversation.header.modelNextTurnDetail": "{running} termine ce tour. {next} commence au suivant.",
-  "conversation.header.modelAfterThreads": "Après les fils secondaires",
-  "conversation.header.modelAfterThreadsDetail":
-    "{next} commence quand les fils secondaires sont terminés. D’ici là, les nouveaux messages attendent.",
+  "conversation.header.modelAfterWork": "Après l’autre travail",
+  "conversation.header.modelAfterWorkDetail":
+    "{next} commence quand l’autre travail de l’agent est terminé, comme un fil secondaire ou une tâche de canal. D’ici là, les nouveaux messages attendent.",
+  "conversation.header.modelAfterBackground": "Après l’arrière-plan",
+  "conversation.header.modelAfterBackgroundDetail":
+    "{next} commence quand le travail en arrière-plan est terminé. D’ici là, {running} répond aux nouveaux messages.",
   "conversation.header.modelKeepRunning": "Garder {running}",
   "conversation.header.modelSwitching": "Changement…",
   "conversation.sidePanel.label": "Panneau latéral",
@@ -144,7 +147,7 @@ export const messages = {
   "conversation.threads.error.delete": "Impossible de supprimer le fil.",
   "conversation.threads.state.queued": "En attente",
   "conversation.threads.state.failed": "Échouée",
-  "conversation.threads.hold.agentRestarting": "En attente du redémarrage de l’agent.",
+  "conversation.threads.hold.agentRestarting": "En attente. L’agent redémarre tout seul à la fin des tâches en cours.",
   "conversation.threads.hold.usageLimit":
     "En attente de la réinitialisation de la limite d’utilisation du fournisseur.",
   "conversation.threads.hold.serverBusy":
@@ -181,9 +184,14 @@ export const messages = {
   "conversation.voice.talkMode.push": "Parler en appuyant",
   "conversation.voice.holdToTalk": "Maintenir pour parler",
   "conversation.voice.downloading": "Préparation {progress} %",
-  "conversation.voice.liveCodexMissing.title": "La voix en direct Codex ne peut pas démarrer",
+  "conversation.voice.liveCodexMissing.title": "La voix en direct GPT ne peut pas démarrer",
   "conversation.voice.liveCodexMissing.description":
     "ChatGPT n’est pas téléchargé sur l’ordinateur qui exécute cet agent. Cette conversation utilise la voix d’OpenBot.",
+  "conversation.voice.geminiFallback.title": "Cette conversation utilise la voix d’OpenBot",
+  "conversation.voice.geminiFallback.threads":
+    "Ce serveur ne prend pas en charge la voix en direct Gemini dans les fils. Mettez à jour OpenBot sur l’ordinateur qui l’exécute.",
+  "conversation.voice.geminiFallback.unchecked":
+    "OpenBot n’a pas pu vérifier si cet agent peut utiliser la voix en direct Gemini. Réessayez plus tard.",
   "conversation.voice.spaceKey": "Espace",
   "conversation.voice.key.ctrl": "Ctrl",
   "conversation.voice.key.alt": "Alt",
@@ -258,8 +266,6 @@ export const messages = {
   "conversation.tasks.panel.resize": "Redimensionner le panneau du fil",
   "conversation.tasks.section.needsYou": "À traiter",
   "conversation.tasks.section.waiting": "En attente",
-  "conversation.tasks.section.unread": "Non lus",
-  "conversation.tasks.section.read": "Lus",
   "conversation.tasks.section.working": "En cours",
   "conversation.tasks.showAll": { one: "Tout afficher ({count})", other: "Tout afficher ({count})" },
   "conversation.tasks.showLess": "Afficher moins",

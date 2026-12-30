@@ -107,8 +107,18 @@ export class ModelRecovery {
     return this.#states.get(key)?.needsProof === false;
   }
 
+  needsProof(key: string): boolean {
+    return this.#states.get(key)?.needsProof === true;
+  }
+
   seen(key: string): boolean {
     return this.#known.has(key);
+  }
+
+  endProven(key: string): boolean {
+    const state = this.#states.get(key);
+    if (!state?.needsProof) return this.#known.has(key);
+    return [state.resetAt, state.windowResetAt].some((resetAt) => resetAt !== null && Date.now() >= resetAt);
   }
 
   holds(key: string): boolean {
@@ -122,6 +132,10 @@ export class ModelRecovery {
     if (state.timer) clearTimeout(state.timer);
     this.#states.delete(key);
     return state.check !== null;
+  }
+
+  limits(): RecoveryKey[] {
+    return [...this.#states.values()].map(({ limit }) => limit);
   }
 
   forgetAccount(account: string): RecoveryKey[] {

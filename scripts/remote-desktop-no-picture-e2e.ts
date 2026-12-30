@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
+import { readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import https from "node:https";
 import { createRequire } from "node:module";
+import { createServer as createTcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import { chromium, type Page } from "playwright-core";
 import type * as Ws from "ws";
 import { z } from "zod";
@@ -15,6 +19,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { RemoteDesktopRuntimePaths } from "../src/main/remote-desktop-runtime-artifact";
 import { type RemoteScreenAuditEvent, RemoteScreenGateway } from "../src/main/remote-screen-gateway";
 import { SunshineMoonlightRuntime } from "../src/main/sunshine-moonlight-runtime";
+import { listenOnLoopback } from "./electron-fixture";
 
 declare global {
   interface Window {
@@ -35,6 +40,12 @@ const OUT = resolve(ROOT, ".openbot-build/remote-desktop-no-picture-e2e");
 const option = (name: string) => process.argv.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 const browserExecutable = option("browser-executable");
 const MARKER = "sunshine-software-encoder";
+const STARTUP_FALLBACK_DIAGNOSTIC =
+  "OpenBot: Sunshine did not start with the hardware encoder. Sunshine uses the software encoder for 7 days.\n";
+const STARTUP_READINESS_TIMEOUT_MS = 500;
+const SIX_DAYS_MS = 6 * 24 * 60 * 60 * 1000;
+const EIGHT_DAYS_MS = 8 * 24 * 60 * 60 * 1000;
+const PORT_SEARCH_ATTEMPTS = 50;
 const NO_PICTURE_TEXT = sourceText("error.remote.noPictureSwitchEncoder");
 const TOO_SLOW_TEXT = sourceText("error.remote.streamTooSlowLowerQuality");
 const NO_KEY_FRAME_TEXT = "ConnectionTerminated with code -101";
@@ -130,15 +141,6 @@ const viewerReportSchema = z.object({
 });
 type ViewerReport = z.infer<typeof viewerReportSchema>;
 
-function listen(server: Server): Promise<number> {
-  return new Promise((resolveListen) =>
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      resolveListen(typeof address === "object" && address !== null ? address.port : 0);
-    }),
-  );
-}
-
 function createRuntime(platform: "win32" | "linux", stateDirectory: string) {
   return new SunshineMoonlightRuntime({
     paths: UNUSED_PATHS,
@@ -196,7 +198,7 @@ async function startHost(
       moonlightEvents.emit("message");
     });
   });
-  const moonlightPort = await listen(moonlight);
+  const moonlightPort = await listenOnLoopback(moonlight);
   const stateDirectory = await mkdtemp(join(tmpdir(), `openbot-no-picture-e2e-${platform}-`));
   const runtime = createRuntime(platform, stateDirectory);
   const audits: RemoteScreenAuditEvent[] = [];
@@ -241,7 +243,7 @@ async function startHost(
   server.on("upgrade", (request, socket, head) =>
     gateway.handleUpgrade(request, socket, head, new URL(request.url ?? "/", "http://127.0.0.1")),
   );
-  const origin = `http://127.0.0.1:${await listen(server)}`;
+  const origin = `http://127.0.0.1:${await listenOnLoopback(server)}`;
   const viewerUrls: string[] = [];
   for (let index = 0; index < sessionCount; index += 1) {
     const session = await runCauseEffect(
@@ -286,6 +288,16 @@ const browser = await chromium.launch(
 const isError = (report: ViewerReport | undefined) => report?.state === "error";
 const isNoPicture = (report: ViewerReport | undefined) => isError(report) && report?.noPicture === true;
 
+async function forwardReports(page: Page, onReport: (report: ViewerReport) => void): Promise<void> {
+  await page.exposeBinding("openbotNoPictureE2eReport", (_source, data: unknown) => {
+    const report = viewerReportSchema.safeParse(data);
+    if (report.success) onReport(report.data);
+  });
+  await page.addInitScript(() => {
+    addEventListener("message", (event) => window.openbotNoPictureE2eReport?.(event.data));
+  });
+}
+
 async function watchUntilError(
   viewerUrl: string,
   accept = isError,
@@ -298,15 +310,10 @@ async function watchUntilError(
     const errorReport = Promise.withResolvers<ViewerReport>();
     const reports: ViewerReport[] = [];
     const reported = new EventEmitter();
-    await page.exposeBinding("openbotNoPictureE2eReport", (_source, data: unknown) => {
-      const report = viewerReportSchema.safeParse(data);
-      if (!report.success) return;
-      reports.push(report.data);
+    await forwardReports(page, (report) => {
+      reports.push(report);
       reported.emit("report");
-      if (accept(report.data)) errorReport.resolve(report.data);
-    });
-    await page.addInitScript(() => {
-      addEventListener("message", (event) => window.openbotNoPictureE2eReport?.(event.data));
+      if (accept(report)) errorReport.resolve(report);
     });
     const hostHandledError = page.waitForResponse(
       (response) =>
@@ -342,13 +349,7 @@ async function checkRefusedPage(pageUrl: URL, status: number) {
   const page = await browser.newPage();
   try {
     const reported = Promise.withResolvers<ViewerReport>();
-    await page.exposeBinding("openbotNoPictureE2eReport", (_source, data: unknown) => {
-      const report = viewerReportSchema.safeParse(data);
-      if (report.success) reported.resolve(report.data);
-    });
-    await page.addInitScript(() => {
-      addEventListener("message", (event) => window.openbotNoPictureE2eReport?.(event.data));
-    });
+    await forwardReports(page, reported.resolve);
     assert.equal((await page.goto(pageUrl.toString()))?.status(), status);
     const viewerReport = await reported.promise;
     assert.equal(viewerReport.state, "error", "A refused viewer page tells the app at once.");
@@ -610,13 +611,7 @@ async function watchRelay(
     page.on("load", () => {
       if (page.url().includes("/moonlight/stream.html")) loads += 1;
     });
-    await page.exposeBinding("openbotNoPictureE2eReport", (_source, data: unknown) => {
-      const report = viewerReportSchema.safeParse(data);
-      if (report.success) reports.push(report.data);
-    });
-    await page.addInitScript(() => {
-      addEventListener("message", (event) => window.openbotNoPictureE2eReport?.(event.data));
-    });
+    await forwardReports(page, (report) => reports.push(report));
     await preparePage?.(page);
     const settled = async (count: number) => {
       const deadline = AbortSignal.timeout(20_000);
@@ -796,6 +791,355 @@ async function checkRelayRoutes() {
   };
 }
 
+function listenOnce(port: number): Promise<number | null> {
+  return new Promise((resolvePort) => {
+    const server = createTcpServer();
+    server.once("error", () => resolvePort(null));
+    server.listen(port, "127.0.0.1", () => {
+      const address = server.address();
+      const bound = typeof address === "object" && address !== null ? address.port : null;
+      server.close(() => resolvePort(bound));
+    });
+  });
+}
+
+async function freePortPair(excluded: number[]): Promise<number> {
+  for (let attempt = 0; attempt < PORT_SEARCH_ATTEMPTS; attempt += 1) {
+    const port = await listenOnce(0);
+    if (port === null || port >= 65_535 || excluded.some((taken) => Math.abs(taken - port) <= 1)) continue;
+    if ((await listenOnce(port + 1)) !== null) return port;
+  }
+  throw new Error("The E2E test found no two free local ports next to each other.");
+}
+
+function makeSelfSignedCertificate(directory: string): { cert: Buffer; key: Buffer } {
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=OpenBot no-picture startup fallback e2e",
+      "-keyout",
+      join(directory, "fake-sunshine.key"),
+      "-out",
+      join(directory, "fake-sunshine.pem"),
+    ],
+    { stdio: "ignore" },
+  );
+  return {
+    cert: readFileSync(join(directory, "fake-sunshine.pem")),
+    key: readFileSync(join(directory, "fake-sunshine.key")),
+  };
+}
+
+function fakeRuntimeChild(close: () => void, script = "setInterval(() => {}, 60_000)"): ChildProcess {
+  const child = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "pipe"] });
+  child.once("exit", close);
+  return child;
+}
+
+type StartupBehavior =
+  | "hang-hardware-recover-software"
+  | "crash-after-probe-recover-software"
+  | "fail-both"
+  | "hardware-succeeds";
+
+class FakeStartupHost {
+  readonly #stateDirectory: string;
+  readonly #certificate: { cert: Buffer; key: Buffer };
+  readonly #moonlightPort: number;
+  readonly #behavior: StartupBehavior;
+  readonly sunshineAttempts: string[][] = [];
+  #sunshineBasePort = 0;
+
+  constructor(
+    stateDirectory: string,
+    certificate: { cert: Buffer; key: Buffer },
+    moonlightPort: number,
+    behavior: StartupBehavior,
+  ) {
+    this.#stateDirectory = stateDirectory;
+    this.#certificate = certificate;
+    this.#moonlightPort = moonlightPort;
+    this.#behavior = behavior;
+  }
+
+  spawn(executable: string, args: string[]): ChildProcess {
+    return executable.endsWith("sunshine") ? this.#startSunshine(args[0] ?? "") : this.#startMoonlight();
+  }
+
+  #startSunshine(configPath: string): ChildProcess {
+    const config = readFileSync(configPath, "utf8");
+    const encoderLines = config.split("\n").filter((line) => line.startsWith("encoder"));
+    this.sunshineAttempts.push(encoderLines);
+    const software = encoderLines.includes("encoder = software");
+    if (this.#behavior === "fail-both") {
+      const probe = software ? "Info: Creating encoder [libx264]\n" : "Info: Creating encoder [h264_amf]\n";
+      return fakeRuntimeChild(
+        () => {},
+        `process.stdout.write(${JSON.stringify(probe)}); setInterval(() => {}, 60_000);`,
+      );
+    }
+    if (!software && this.#behavior === "hang-hardware-recover-software") {
+      return fakeRuntimeChild(
+        () => {},
+        `process.stdout.write(${JSON.stringify("Info: Creating encoder [h264_amf]\nInfo: AMF via D3D11\n")}); setInterval(() => {}, 60_000);`,
+      );
+    }
+    if (!software && this.#behavior === "crash-after-probe-recover-software") {
+      return fakeRuntimeChild(
+        () => {},
+        `process.stdout.write(${JSON.stringify("Info: Trying encoder [amdvce]\n")}); setTimeout(() => process.exit(1), 50);`,
+      );
+    }
+    return fakeRuntimeChild(this.#listenAsSunshine(config));
+  }
+
+  #listenAsSunshine(config: string): () => void {
+    const basePort = Number(/^port = (\d+)$/m.exec(config)?.[1]);
+    this.#sunshineBasePort = basePort;
+    writeFileSync(join(this.#stateDirectory, "sunshine-cert.pem"), this.#certificate.cert);
+    const http = createTcpServer((socket) => socket.end()).listen(basePort, "127.0.0.1");
+    const api = https
+      .createServer(this.#certificate, (request, response) => {
+        if ((request.url ?? "/") === "/api/openbot/displays") {
+          response.end(JSON.stringify({ displays: [{ id: DISPLAY.id, name: DISPLAY.label }] }));
+          return;
+        }
+        response.end("ok");
+      })
+      .listen(basePort + 1, "127.0.0.1");
+    return () => {
+      http.close();
+      api.close();
+    };
+  }
+
+  #startMoonlight(): ChildProcess {
+    const server: Server = createServer((request: IncomingMessage, response: ServerResponse) => {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      const json = (value: unknown) => response.end(`${JSON.stringify(value)}\n`);
+      if (url.pathname === "/api/authenticate") return void response.end("ok");
+      if (url.pathname === "/api/hosts") return void json({ hosts: [] });
+      if (url.pathname === "/api/host" && request.method === "GET") {
+        return void json({ host: { host_id: 1, paired: "Paired", http_port: this.#sunshineBasePort } });
+      }
+      if (url.pathname === "/api/host" && request.method === "POST") {
+        request.resume();
+        return void json({ host: { host_id: 1, paired: "Paired" } });
+      }
+      if (url.pathname === "/api/host" && request.method === "DELETE") return void response.end();
+      if (url.pathname === "/api/role") {
+        return void json({
+          role: { permissions: { allow_transport_webrtc: true, allow_transport_websockets: false } },
+        });
+      }
+      if (url.pathname === "/api/apps") return void json({ apps: [{ app_id: 1, title: "Desktop" }] });
+      response.writeHead(404);
+      response.end();
+    }).listen(this.#moonlightPort, "127.0.0.1");
+    return fakeRuntimeChild(() => server.close());
+  }
+}
+
+function createStartupRuntime(
+  host: FakeStartupHost,
+  stateDirectory: string,
+  sunshineBasePort: number,
+  moonlightPort: number,
+  diagnostics: string[],
+  readinessTimeoutMs = STARTUP_READINESS_TIMEOUT_MS,
+): SunshineMoonlightRuntime {
+  return new SunshineMoonlightRuntime({
+    paths: UNUSED_PATHS,
+    stateDirectory,
+    platform: "win32",
+    credentials: { username: "openbot-e2e", password: "openbot-local-e2e-only" },
+    getDisplays: () => [DISPLAY],
+    getIceServers: () => Effect.succeed([]),
+    allocateSunshineBasePort: () => Effect.succeed(sunshineBasePort),
+    allocateMoonlightPort: () => Effect.succeed(moonlightPort),
+    allocateWebRtcPortRange: () => Effect.succeed({ min: 53_000, max: 53_010 }),
+    spawnProcess: (executable, args) => host.spawn(executable, args),
+    onDiagnostic: (source, message) => {
+      if (source === "sunshine") diagnostics.push(message);
+    },
+    readinessTimeoutMs,
+  });
+}
+
+async function checkStartupSoftwareEncoderFallback() {
+  const sunshinePort = await freePortPair([]);
+  const moonlightPort = await freePortPair([sunshinePort]);
+
+  const hangingDirectory = await mkdtemp(join(tmpdir(), "openbot-startup-fallback-hang-"));
+  let hangingResult: {
+    attempts: string[][];
+    secondStartAttempts: string[][];
+    softwareEncoderUntil: number;
+  };
+  try {
+    const certificate = makeSelfSignedCertificate(hangingDirectory);
+    const host = new FakeStartupHost(hangingDirectory, certificate, moonlightPort, "hang-hardware-recover-software");
+    const diagnostics: string[] = [];
+    const runtime = createStartupRuntime(host, hangingDirectory, sunshinePort, moonlightPort, diagnostics);
+    try {
+      const started = await Effect.runPromise(Effect.exit(runtime.start()));
+      assert.equal(Exit.isSuccess(started), true, "Hanging hardware Sunshine falls back to software and starts.");
+      assert.deepEqual(host.sunshineAttempts, [[], ["encoder = software"]]);
+      assert.equal(diagnostics.includes(STARTUP_FALLBACK_DIAGNOSTIC), true);
+      const until = await markerUntil(hangingDirectory);
+      assert.ok(
+        until !== null && until > Date.now() + SIX_DAYS_MS && until < Date.now() + EIGHT_DAYS_MS,
+        "Successful software fallback writes the 7-day marker.",
+      );
+      assert.equal(runtime.canSwitchToSoftwareEncoder(), false);
+      const switchedDisplay = await Effect.runPromise(Effect.exit(runtime.selectDisplay(DISPLAY.id)));
+      assert.equal(Exit.isSuccess(switchedDisplay), true);
+      assert.deepEqual(host.sunshineAttempts, [[], ["encoder = software"], ["encoder = software"]]);
+      await Effect.runPromise(Effect.exit(runtime.stop()));
+
+      const secondHost = new FakeStartupHost(
+        hangingDirectory,
+        certificate,
+        moonlightPort,
+        "hang-hardware-recover-software",
+      );
+      const secondDiagnostics: string[] = [];
+      const secondRuntime = createStartupRuntime(
+        secondHost,
+        hangingDirectory,
+        sunshinePort,
+        moonlightPort,
+        secondDiagnostics,
+      );
+      try {
+        const secondStarted = await Effect.runPromise(Effect.exit(secondRuntime.start()));
+        assert.equal(Exit.isSuccess(secondStarted), true);
+        assert.deepEqual(secondHost.sunshineAttempts, [["encoder = software"]]);
+        assert.equal(secondDiagnostics.includes(STARTUP_FALLBACK_DIAGNOSTIC), false);
+        assert.equal(await markerUntil(hangingDirectory), until);
+      } finally {
+        await Effect.runPromise(Effect.exit(secondRuntime.stop()));
+      }
+      hangingResult = {
+        attempts: host.sunshineAttempts,
+        secondStartAttempts: secondHost.sunshineAttempts,
+        softwareEncoderUntil: until,
+      };
+    } finally {
+      await Effect.runPromise(Effect.exit(runtime.stop()));
+    }
+  } finally {
+    await rm(hangingDirectory, { force: true, recursive: true });
+  }
+
+  const probeCrashDirectory = await mkdtemp(join(tmpdir(), "openbot-startup-fallback-probe-"));
+  let probeCrashAttempts: string[][];
+  try {
+    const certificate = makeSelfSignedCertificate(probeCrashDirectory);
+    const host = new FakeStartupHost(
+      probeCrashDirectory,
+      certificate,
+      moonlightPort,
+      "crash-after-probe-recover-software",
+    );
+    const diagnostics: string[] = [];
+    const runtime = createStartupRuntime(host, probeCrashDirectory, sunshinePort, moonlightPort, diagnostics, 2_000);
+    try {
+      const started = await Effect.runPromise(Effect.exit(runtime.start()));
+      assert.equal(Exit.isSuccess(started), true);
+      assert.deepEqual(host.sunshineAttempts, [[], ["encoder = software"]]);
+      assert.equal(diagnostics.includes(STARTUP_FALLBACK_DIAGNOSTIC), true);
+      assert.ok(((await markerUntil(probeCrashDirectory)) ?? 0) > Date.now() + SIX_DAYS_MS);
+      probeCrashAttempts = host.sunshineAttempts;
+    } finally {
+      await Effect.runPromise(Effect.exit(runtime.stop()));
+    }
+  } finally {
+    await rm(probeCrashDirectory, { force: true, recursive: true });
+  }
+
+  const bothFailDirectory = await mkdtemp(join(tmpdir(), "openbot-startup-fallback-fail-"));
+  let bothFailAttempts: string[][];
+  try {
+    const certificate = makeSelfSignedCertificate(bothFailDirectory);
+    const host = new FakeStartupHost(bothFailDirectory, certificate, moonlightPort, "fail-both");
+    const diagnostics: string[] = [];
+    const runtime = createStartupRuntime(host, bothFailDirectory, sunshinePort, moonlightPort, diagnostics);
+    try {
+      const started = await Effect.runPromise(Effect.exit(runtime.start()));
+      assert.equal(Exit.isFailure(started), true);
+      assert.deepEqual(host.sunshineAttempts, [[], ["encoder = software"], ["encoder = software"]]);
+      assert.equal(await markerUntil(bothFailDirectory), null, "Failed software retry does not write the marker.");
+      assert.equal(diagnostics.includes(STARTUP_FALLBACK_DIAGNOSTIC), false);
+      assert.equal(runtime.canSwitchToSoftwareEncoder(), true);
+      bothFailAttempts = host.sunshineAttempts;
+    } finally {
+      await Effect.runPromise(Effect.exit(runtime.stop()));
+    }
+  } finally {
+    await rm(bothFailDirectory, { force: true, recursive: true });
+  }
+
+  const expiredDirectory = await mkdtemp(join(tmpdir(), "openbot-startup-fallback-expired-"));
+  let expiredAttempts: string[][];
+  try {
+    const certificate = makeSelfSignedCertificate(expiredDirectory);
+    await writeFile(join(expiredDirectory, MARKER), String(Date.now() - 1));
+    const host = new FakeStartupHost(expiredDirectory, certificate, moonlightPort, "hardware-succeeds");
+    const diagnostics: string[] = [];
+    const runtime = createStartupRuntime(host, expiredDirectory, sunshinePort, moonlightPort, diagnostics);
+    try {
+      const started = await Effect.runPromise(Effect.exit(runtime.start()));
+      assert.equal(Exit.isSuccess(started), true);
+      assert.deepEqual(host.sunshineAttempts, [[]]);
+      assert.equal(await markerUntil(expiredDirectory), null, "Expired marker is deleted and hardware is retried.");
+      assert.equal(diagnostics.includes(STARTUP_FALLBACK_DIAGNOSTIC), false);
+      assert.equal(runtime.canSwitchToSoftwareEncoder(), true);
+      expiredAttempts = host.sunshineAttempts;
+    } finally {
+      await Effect.runPromise(Effect.exit(runtime.stop()));
+    }
+  } finally {
+    await rm(expiredDirectory, { force: true, recursive: true });
+  }
+
+  const invalidTimeoutDirectory = await mkdtemp(join(tmpdir(), "openbot-startup-fallback-timeout-"));
+  let invalidTimeoutAttempts: string[][];
+  try {
+    const certificate = makeSelfSignedCertificate(invalidTimeoutDirectory);
+    const host = new FakeStartupHost(invalidTimeoutDirectory, certificate, moonlightPort, "hardware-succeeds");
+    const diagnostics: string[] = [];
+    const runtime = createStartupRuntime(host, invalidTimeoutDirectory, sunshinePort, moonlightPort, diagnostics, 0);
+    try {
+      const started = await Effect.runPromise(Effect.exit(runtime.start()));
+      assert.equal(Exit.isSuccess(started), true, "Zero readinessTimeoutMs normalizes to default instead of skipping.");
+      assert.deepEqual(host.sunshineAttempts, [[]]);
+      assert.equal(await markerUntil(invalidTimeoutDirectory), null);
+      invalidTimeoutAttempts = host.sunshineAttempts;
+    } finally {
+      await Effect.runPromise(Effect.exit(runtime.stop()));
+    }
+  } finally {
+    await rm(invalidTimeoutDirectory, { force: true, recursive: true });
+  }
+
+  return {
+    hangingHardware: hangingResult,
+    probeCrashHardware: { attempts: probeCrashAttempts },
+    bothFail: { attempts: bothFailAttempts },
+    expiredMarker: { attempts: expiredAttempts },
+    invalidTimeout: { attempts: invalidTimeoutAttempts },
+  };
+}
+
 await mkdir(OUT, { recursive: true });
 const [windowsHost, linuxHost, sharedWindowsHost, noVideoHost, noKeyFrameHost, linuxNoKeyFrameHost] = await Promise.all(
   [
@@ -859,14 +1203,16 @@ try {
   assert.equal(linuxNoKeyFrameReport.noPicture, undefined);
   assert.equal(await markerUntil(linuxNoKeyFrameHost.stateDirectory), null);
 
-  const [relayRoutes, streamStart, nextViewer, phoneWithoutWebRtc, startLimit, refusals] = await Promise.all([
-    checkRelayRoutes(),
-    checkStreamStart(),
-    checkNextViewerEndsStream(),
-    checkPhoneWithoutWebRtc(),
-    checkStartLimit(),
-    checkRefusals(),
-  ]);
+  const [relayRoutes, streamStart, nextViewer, phoneWithoutWebRtc, startLimit, refusals, startupSoftwareFallback] =
+    await Promise.all([
+      checkRelayRoutes(),
+      checkStreamStart(),
+      checkNextViewerEndsStream(),
+      checkPhoneWithoutWebRtc(),
+      checkStartLimit(),
+      checkRefusals(),
+      checkStartupSoftwareEncoderFallback(),
+    ]);
 
   const report = {
     refusedViewer,
@@ -876,6 +1222,7 @@ try {
     phoneWithoutWebRtc,
     startLimit,
     refusals,
+    startupSoftwareFallback,
     windows: { viewerReport: windowsReport, softwareEncoderUntil: windowsUntil, sunshineEncoder: windowsEncoder },
     windowsAfterExpiry: { sunshineEncoder: expiredEncoder },
     linux: { viewerReport: linuxReport },

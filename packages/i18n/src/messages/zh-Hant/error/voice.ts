@@ -61,9 +61,15 @@ export const messages = {
   "error.voice.geminiLive.failed": "無法啟動 Gemini 即時語音：{reason}",
   "error.voice.geminiLive.badAnswer": "Google 傳送了 OpenBot 無法讀取的回覆。請重試。",
   "error.voice.geminiLive.connectionLost": "Gemini 即時語音連線已中斷。取消麥克風靜音以重新開始。",
+  "error.voice.server.routeOff": "語音伺服器尚未為此設定。請檢查 設定 → 語音。",
+  "error.voice.server.keyRefused": "{host} 拒絕了 API 金鑰。",
+  "error.voice.server.invalidAnswer": "{host} 沒有返回相容 OpenAI 的響應。",
+  "error.voice.server.invalidAudio": "{host} 傳送的音訊 OpenBot 無法播放。請使用傳送 WAV 的伺服器。",
+  "error.voice.server.tooLarge": "{host} 的響應太大。",
   "error.voice.server.modelUnsupported":
     "{host} 無法使用 {model} 轉寫。請在 設定 → 語音 中為語音伺服器選擇其他聽寫模型。",
   "error.voice.server.speechModelUnsupported":
     "{host} 無法使用 {model} 朗讀回覆。請在 設定 → 語音 中為語音伺服器選擇其他朗讀回覆模型。",
   "error.voice.server.noModels": "{host} 沒有可用於聽寫或朗讀回覆的模型。請檢查地址。",
+  "error.voice.server.httpsRequired": "iOS 不允許透過 http:// 連線 {host}。請使用 https:// 地址。",
 } as const satisfies PartialTranslation<typeof source>;

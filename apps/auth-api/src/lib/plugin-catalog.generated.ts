@@ -17,7 +17,7 @@ export interface PluginCatalogIndex {
 export const PLUGIN_CATALOG_INDEX: PluginCatalogIndex = {
   schemaVersion: 1,
   catalogVersion: "v1",
-  catalogSha256: "c491016f442aa5d46e2cbc7455fc0558be381dc010e6f9e62b2ccf8910e7c009",
+  catalogSha256: "ec4b8b8a6e4cae0b18bc1733960b3fca8211b7fff1db338572160a976a5df2b5",
   updatedAt: "2026-11-10T00:00:00.000Z",
   plugins: [
     { slug: "aave", version: "1.0.0", featured: true },
@@ -6920,7 +6920,7 @@ export const PLUGIN_CATALOG_DETAILS: Record<string, PluginCatalogDetail> = {
     name: "Meta Ads",
     tagline: "Facebook and Instagram ad campaigns",
     description:
-      "If Facebook shows “App inactive”, your account cannot connect through this sign-in app. Ask your server administrator if your organization has an approved Meta app. With access, agents can read campaign, ad set and ad results and draft changes to campaigns in the ad accounts you manage.",
+      "Agents can read campaign, ad set and ad results and draft changes to campaigns in the ad accounts you manage.",
     category: "data-analytics",
     creatorName: "Meta",
     iconUrl:

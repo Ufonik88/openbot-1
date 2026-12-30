@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { redactText } from "@openbot/logging";
 import { type Connection, connectClickHouse, credentials, type QueryResult, runQuery } from "./openpanel-sql";
+import { type Embed, sendDiscord } from "./release-discord";
 import { readScriptArguments } from "./script-arguments";
 
 const USAGE = `Usage:
@@ -44,11 +45,9 @@ export const OUTSIDE_CAUSES = [
 ];
 const VERSION = /^\d+\.\d+\.\d+$/u;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/u;
-const DISCORD_WEBHOOK = /^https:\/\/(?:discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[\w-]+$/u;
 const DISCORD_EMBED_CHARACTERS = 5800;
 const DISCORD_EMBEDS = 10;
 const DISCORD_DESCRIPTION = 4096;
-const DISCORD_TIMEOUT_MS = 30_000;
 
 type Unit = "ms" | "mb" | "share";
 type Status = "red" | "yellow" | "green" | "waiting";
@@ -156,6 +155,8 @@ LIMIT ${MAX_RELEASES}`;
 
 const completed = "properties['status'] = 'completed'";
 
+const turnsWithoutRoutines = "name = 'system_turn_completed' AND properties['origin'] != 'routine'";
+
 const turnSql = (releases: Releases) => `SELECT
   properties['app_version'] AS version,
   properties['platform'] AS platform,
@@ -165,7 +166,7 @@ const turnSql = (releases: Releases) => `SELECT
   countIf(${completed} AND isNotNull(${number("first_output_ms")})) AS first_output_n,
   quantileExactIf(0.5)(${number("first_output_ms")}, ${completed}) AS first_output_p50
 FROM events
-WHERE name = 'system_turn_completed' AND ${environment} AND ${inReleases(releases)}
+WHERE ${turnsWithoutRoutines} AND ${environment} AND ${inReleases(releases)}
 GROUP BY version, platform`;
 
 const earlierComputersSql = `SELECT DISTINCT profile_id FROM events
@@ -195,7 +196,7 @@ const failureSql = (releases: Releases) => `SELECT
   countIf(properties['status'] = 'failed'
     AND properties['cause_code'] NOT IN (${versionList(OUTSIDE_CAUSES)})) / n AS own_failed_share
 FROM events
-WHERE name = 'system_turn_completed' AND ${environment} AND ${inReleases(releases)}
+WHERE ${turnsWithoutRoutines} AND ${environment} AND ${inReleases(releases)}
 GROUP BY version, provider`;
 
 const errorCountsSql = (perComputer: string) => `SELECT
@@ -226,7 +227,7 @@ const causeSql = (releases: Releases) =>
   count() AS events,
   uniqExact(toDate(created_at)) AS days
 FROM events
-WHERE name = 'system_turn_completed' AND ${environment} AND ${inReleases(releases)}
+WHERE ${turnsWithoutRoutines} AND ${environment} AND ${inReleases(releases)}
   AND properties['status'] = 'failed' AND properties['cause_code'] != ''
 GROUP BY version, code, profile_id`);
 
@@ -234,7 +235,7 @@ const activeSql = (releases: Releases) => `SELECT
   properties['app_version'] AS version,
   uniqExact(profile_id, toDate(created_at)) AS computer_days
 FROM events
-WHERE name IN ('system_startup', 'system_turn_completed', 'system_operation_failed')
+WHERE (name IN ('system_startup', 'system_operation_failed') OR (${turnsWithoutRoutines}))
   AND ${environment} AND ${inReleases(releases)}
 GROUP BY version`;
 
@@ -588,14 +589,6 @@ function summary(report: Report): string {
 ${verdict(report)}. "!" regression, "?" to watch, "~" not judged yet.`;
 }
 
-interface Embed {
-  readonly title: string;
-  readonly description: string;
-  readonly color: number;
-  readonly footer?: { readonly text: string };
-  readonly timestamp?: string;
-}
-
 function escapeMarkdown(text: string): string {
   return text.replace(/[\\*_~`|>#[\]()-]/gu, "\\$&");
 }
@@ -781,23 +774,6 @@ function discordMessages(report: Report): Embed[][] {
   }
   if (current.length > 0) messages.push(current);
   return messages;
-}
-
-async function sendDiscord(embeds: readonly Embed[]): Promise<void> {
-  const url = process.env.RELEASE_REGRESSION_WEBHOOK_URL ?? "";
-  if (!DISCORD_WEBHOOK.test(url)) throw new Error("RELEASE_REGRESSION_WEBHOOK_URL is not a Discord webhook URL.");
-  let response: Response;
-  try {
-    response = await fetch(`${url}?wait=true`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ embeds, allowed_mentions: { parse: [] } }),
-      signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS),
-    });
-  } catch {
-    throw new Error("Cannot reach the Discord webhook, or it did not answer in time.");
-  }
-  if (!response.ok) throw new Error(`The Discord webhook returned HTTP ${response.status}.`);
 }
 
 const NO_PAIR = `Fewer than two releases have ${MIN_COMPUTERS} computers in the last ${WINDOW_DAYS} days; nothing to compare.`;

@@ -15,6 +15,7 @@ import {
 import { takesDictationLanguage, useActiveRecognition } from "@/features/chat/components/use-voice-dictation";
 import { useOutbox } from "@/features/chat/context/outbox-context";
 import { appendComposerDraft } from "@/features/chat/model/composer-drafts";
+import type { SpokenWordsChat } from "@/features/chat/model/gpt-live-words";
 import { type OutboxMessage, type OutboxTarget, outboxTargetKey } from "@/features/chat/model/outbox";
 import {
   useMobileWorkspaceReader,
@@ -25,6 +26,7 @@ import { showsOnline } from "@/features/workspace/model/server-status";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { currentText } from "@/shared/lib/text";
 import { useAppForeground } from "@/shared/lib/use-app-foreground";
+import { offerLiveVoiceLanguage } from "../model/live-voice-language-notice";
 import { replyVoiceReady } from "../model/reply-voice";
 import { showReplyVoiceMissing } from "../model/reply-voice-missing";
 import { spokenLanguages } from "../model/spoken-languages";
@@ -228,6 +230,25 @@ function useShownHere(key: string): boolean {
   return useVoiceCall((state) => state.shown.includes(key));
 }
 
+function useCallChat(serverId: string, agentId: string): SpokenWordsChat {
+  const workspace = useMobileWorkspaceReader();
+  const conversationStore = useMobileWorkspaceSelector((current) => current.conversationStore);
+  return useMemo(
+    () => ({
+      read: () => conversationStore.get(agentId),
+      watch: (listener) => {
+        const unsubscribe = conversationStore.subscribe(agentId, listener);
+        const release = workspace().syncCollections.conversationLogs.retain(serverId, agentId);
+        return () => {
+          unsubscribe();
+          release();
+        };
+      },
+    }),
+    [workspace, conversationStore, serverId, agentId],
+  );
+}
+
 function GptVoiceCall({ request, online, source }: RunnerProps) {
   const workspace = useMobileWorkspaceReader();
   const foreground = useCallForeground();
@@ -237,6 +258,9 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
   const recognition = useActiveRecognition();
   const { toast } = useToast();
   const { serverId, id: agentId } = request.target;
+  const car = useCarPlayConnected();
+  const languages = () => spokenLanguages(takesDictationLanguage(recognition));
+  const chat = useCallChat(serverId, agentId);
   const live = useGptLiveConversation({
     active: true,
     enabled: true,
@@ -249,22 +273,26 @@ function GptVoiceCall({ request, online, source }: RunnerProps) {
     voice,
     model,
     serverId,
-    startSession: (input) =>
-      workspace().startLiveVoice(
-        { ...input, languages: spokenLanguages(takesDictationLanguage(recognition)) },
-        serverId,
-      ),
+    startSession: (input) => workspace().startLiveVoice({ ...input, languages: languages() }, serverId),
     stopSession: (sessionId) => workspace().stopLiveVoice(sessionId, serverId),
+    chat,
+    hostKeepsWords: () => workspace().hostKeepsLiveVoiceWords(serverId),
     keepWords: (words) => {
+      if (!workspace().servers.some((server) => server.id === serverId)) return;
       appendComposerDraft({ kind: "agent", serverId, id: agentId }, words);
       toast.show({ label: currentText().t("mobile.chat.liveVoice.wordsKept") });
     },
+    canOpenProviders: () => !request.owner && workspace().canManageProviders(serverId),
     onPhoneVoice: () => {
       markGptLiveMissing(serverId);
       const current = useVoiceCall.getState().request;
       if (request.owner && (!request.owner.canResume() || (current && current.id !== request.id))) return;
       if (replyVoiceReady()) beginVoiceCall(request.target, "phone", request.owner);
       else showReplyVoiceMissing();
+    },
+    onHeardCallEnd: () => {
+      if (request.owner || car || !workspace().canGiveLiveVoiceLanguages(serverId)) return;
+      if (languages().length === 0) offerLiveVoiceLanguage();
     },
   });
   useCallLifecycle(request, live, source.display);
@@ -297,6 +325,7 @@ function PhoneVoiceCall({ request, online, source }: RunnerProps) {
     channel: source.channel,
     deliveries: source.deliveries,
     outboxMessages,
+    agent: request.target.kind === "agent" ? { serverId, agentId: id } : null,
     send: source.send,
   });
   useCallLifecycle(request, live, source.display);

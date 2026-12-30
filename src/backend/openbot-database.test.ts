@@ -561,6 +561,49 @@ describe("OpenBotDatabase", () => {
       activeTurnId: "turn-active",
       latestMessage: expect.objectContaining({ id: "assistant-latest", text: "Latest answer" }),
     });
+
+    const secondThreadId = "thread-two";
+    const secondAgent: AgentSummary = { ...testAgent(), id: "agent-two", threadId: secondThreadId, name: "Agent Two" };
+    database.replaceAgents("agents-two", [agent, secondAgent], "agents.imported");
+    database.persistConversation(
+      {
+        agentId: secondAgent.id,
+        threadId: secondThreadId,
+        activeTurnId: null,
+        revision: 0,
+        messages: [
+          {
+            id: "assistant-two",
+            author: "assistant",
+            text: "Second answer",
+            createdAt: "2026-08-29T10:05:00.000Z",
+            status: "completed",
+          },
+        ],
+      },
+      "turn.completed",
+      { turnId: "turn-two" },
+    );
+    const matchedBatch = database.readConversationRuntimes([
+      { agentId: agent.id, threadId: agent.threadId },
+      { agentId: secondAgent.id, threadId: secondThreadId },
+      { agentId: agent.id, threadId: "missing-thread" },
+    ]);
+    expect(matchedBatch.get(agent.threadId)).toEqual(database.readConversationRuntime(agent.id, agent.threadId));
+    expect(matchedBatch.get(secondThreadId)).toEqual({
+      activeTurnId: null,
+      latestMessage: expect.objectContaining({ id: "assistant-two", text: "Second answer" }),
+    });
+    expect(matchedBatch.get("missing-thread")).toEqual({ activeTurnId: null, latestMessage: null });
+
+    const mismatchedBatch = database.readConversationRuntimes([
+      { agentId: agent.id, threadId: agent.threadId },
+      { agentId: agent.id, threadId: secondThreadId },
+    ]);
+    expect(mismatchedBatch.get(secondThreadId)).toEqual({
+      activeTurnId: null,
+      latestMessage: null,
+    });
     database.close();
   });
 
@@ -1166,9 +1209,11 @@ describe("OpenBotDatabase", () => {
       messages: [],
     };
 
+    const connection = database.connection;
     expect(() =>
-      database.persistConversationAndMailbox(
+      database.persistConversationChangesAndMailbox(
         snapshot,
+        [],
         "response.attachments-added",
         {},
         {
@@ -1187,11 +1232,20 @@ describe("OpenBotDatabase", () => {
             },
           ],
         },
+        {
+          messageIds: new Set(),
+          deliveryIds: new Set(),
+          draftIds: new Set(),
+          generatedAttachmentIds: new Set(["generated-1"]),
+          reactionKeys: new Set(),
+          idempotencyUpserts: new Map(),
+          idempotencyDeletes: new Set(),
+        },
         "attachment.generated-batch",
       ),
     ).toThrow("Unknown agent for conversation");
+    expect(connection.isTransaction).toBe(false);
     expect(database.readMailboxState()).toMatchObject({ generatedAttachments: [] });
-    expect(database.connection.isTransaction).toBe(false);
     database.close();
   });
 

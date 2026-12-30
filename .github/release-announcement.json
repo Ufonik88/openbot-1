@@ -1,10 +1,10 @@
 {
-  "version": "0.96.5",
+  "version": "0.98.0",
   "highlights": [
-    "Update your joined server to 0.96.5 to use the new server features and fixes.",
-    "Connect an app on another computer or in the cloud to any server that is signed in to OpenBot, with MCP access.",
-    "Providers no longer stay at \"Checking\" after an update because of a large Gemini folder.",
-    "An agent can no longer change or delete every row of a shared table by mistake.",
-    "The built-in browser keeps you signed in to Discord and similar websites."
+    "Update your joined server to 0.98.0, and check the usage size of each app that you share with rooms, a shared list, a leaderboard or a survey.",
+    "Open Glide over any app with Control+Space on Mac or Ctrl+Space on Windows and Linux, and talk or type to get answers, drawings and help with clicks.",
+    "Find apps that other people made in App Studio, play them, and make your own version when the maker permits it.",
+    "Keep your shared App Studio apps online with no end date, and publish new edits or stop sharing from one window.",
+    "Assign Team licenses to people by email, and move a license to a different person at any time."
   ]
 }

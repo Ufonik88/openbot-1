@@ -17,7 +17,6 @@ import type { CodexLiveAccess } from "../src/features/speech/codex-live-access";
 import { LayoutProvider } from "../src/layout";
 import { PlatformProvider } from "../src/platform";
 import { STORY_AGENTS, STORY_SERVERS } from "../src/preview/fixtures";
-import { createMockBilling } from "../src/preview/mock-billing";
 import { createMockOpenBot } from "../src/preview/mock-openbot";
 import type { MockVoiceOptions } from "../src/preview/mock-voice";
 import { SettingsPageStory } from "./settings-page-story";
@@ -53,7 +52,7 @@ const storyUpdateStatus: UpdateStatus = {
 function storyInitialUpdateStatus(props: {
   scheduledRestart?: UpdateStatus["scheduledRestart"];
   stagedVersion?: string;
-  notInstalled?: boolean;
+  notInstalled?: "once" | "again";
 }): UpdateStatus {
   if (props.notInstalled)
     return {
@@ -61,7 +60,9 @@ function storyInitialUpdateStatus(props: {
       phase: "ready",
       availableVersion: "0.3.0",
       progress: 100,
-      message: sourceText("error.update.notInstalled"),
+      message: sourceText(
+        props.notInstalled === "again" ? "error.update.notInstalledAgain" : "error.update.notInstalled",
+      ),
     };
   if (props.scheduledRestart)
     return {
@@ -94,14 +95,13 @@ function SettingsModalStory(props: {
   openTab?: SettingsTab;
   scheduledRestart?: UpdateStatus["scheduledRestart"];
   stagedVersion?: string;
-  notInstalled?: boolean;
+  notInstalled?: "once" | "again";
   voice?: MockVoiceOptions;
   codexLiveAccess?: CodexLiveAccess;
   agentDock?: boolean;
   telemetryOff?: boolean;
 }) {
   const previousApi = window.openbot;
-  const billingApi = createMockBilling();
   const mock = createMockOpenBot(props.voice);
   window.openbot = mock.api;
   onCleanup(() => {
@@ -259,7 +259,7 @@ function SettingsModalStory(props: {
               onGetRemoteNetworkRoute={mock.api.getRemoteNetworkRoute}
               onSetRemoteNetworkRoute={(route) => mock.api.setRemoteNetworkRoute({ route })}
               onUpdateAction={runUpdateAction}
-              billingApi={billingApi}
+              billingApi={mock.api.billing}
               referralApi={mock.api.referral}
               hostedServersApi={props.hostedServers ? hostedServersApi : undefined}
               onAddHostedServer={props.hostedServers ? fn() : undefined}
@@ -452,7 +452,11 @@ export const StagedRollout: Story = {
 };
 
 export const UpdateNotInstalled: Story = {
-  render: () => <SettingsModalStory initialOpen initialTab="updates" notInstalled />,
+  render: () => <SettingsModalStory initialOpen initialTab="updates" notInstalled="once" />,
+};
+
+export const UpdateNotInstalledAgain: Story = {
+  render: () => <SettingsModalStory initialOpen initialTab="updates" notInstalled="again" />,
 };
 
 export const TelemetryOff: Story = {

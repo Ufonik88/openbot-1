@@ -14,6 +14,7 @@ import {
   withRefreshedDashboardCard,
 } from "@openbot/contracts/ipc";
 import {
+  DASHBOARD_BUTTONS_CAPABILITY,
   DASHBOARD_CAPABILITY,
   DASHBOARD_NUMBER_FORMS_CAPABILITY,
   DASHBOARD_REFRESH_CAPABILITY,
@@ -41,6 +42,7 @@ import { listManagedSkillsForChat, managedSkillsAt } from "../src/main/managed-s
 import { HttpError } from "../src/main/team-api/http-error";
 import { requestCapabilities, requestProtocol } from "../src/main/team-api/request-helpers";
 import { routeDashboard } from "../src/main/team-api/route-dashboard";
+import { agentSummary } from "./channel-service-e2e-support";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build", "chart-generation-e2e");
@@ -48,23 +50,13 @@ const SKILL = "openbot-charts";
 const DATE = "2026-04-04T00:00:00.000Z";
 
 async function installSkill(workspacePath: string) {
-  const agent: AgentSummary = {
+  const agent = agentSummary({
     id: "agent-charts",
     name: "Charts",
-    title: "",
-    description: "",
-    notifications: false,
     provider: "claude",
     model: "claude-sonnet-5-5",
-    reasoningEffort: "medium",
-    threadId: null,
     workspacePath,
-    preview: "",
-    updatedAt: null,
-    avatarSeed: "agent-charts",
-    avatarHue: null,
-    avatarUrl: null,
-  };
+  });
   const root = join(ROOT, "resources", "managed-skills");
   const source = await readFile(join(root, SKILL, "SKILL.md"), "utf8");
   const services = managedSkillsAt(root);
@@ -172,7 +164,7 @@ async function dashboardRequest(
         token: "local",
         sessionId: "local",
         sessionExpiresAt: new Date(Date.now() + 60_000).toISOString(),
-        fromChrome: false,
+        fromChrome: null,
         sentMessage: () => undefined,
         agentLevel: () => (refresh?.access === "chat" ? "chat" : "view"),
         json: (status, data) => {
@@ -496,6 +488,19 @@ async function run(workspace: string) {
   assert.equal(withRefreshedDashboardCard(refreshed, sales, sales), refreshed);
   await call({ action: "remove", cardId: "card-1" });
   assert.ok(!service.snapshot().cards.some(({ id }) => id === "card-1"));
+  const buttons = [
+    { label: "Explain", message: "Explain this number.", place: "side", primary: true },
+    { label: "Compare", message: "Compare it with last year.", place: "top" },
+  ];
+  await call({ action: "update", cardId: revenue.id, buttons });
+  const joinedButtons = async (...extra: string[]) =>
+    (await joinedDashboard(service, agent.id, [...CARD_CAPABILITIES, ...extra])).cards.find(
+      ({ id }) => id === revenue.id,
+    )?.buttons;
+  assert.deepEqual(await joinedButtons(DASHBOARD_BUTTONS_CAPABILITY), buttons);
+  assert.equal(await joinedButtons(), undefined);
+  await call({ action: "update", cardId: revenue.id, buttons: [] });
+  assert.equal(await joinedButtons(DASHBOARD_BUTTONS_CAPABILITY), undefined);
   await call({ action: "update", cardId: revenue.id, refresh: null });
   const refresh = await refreshCard(service, agent.id, revenue.id, workspace);
   await Effect.runPromise(refresher.dispose());
@@ -515,6 +520,7 @@ async function run(workspace: string) {
     sparklinePoints: revenue.body.trend?.length,
     sparklineSize: [revenue.cols, revenue.rows],
     previousNumberFormats: 2,
+    joinedButtons: buttons.length,
     staticReload: { title: latest.title, untouchedCards: preserved.length },
     refresh,
     concurrent,

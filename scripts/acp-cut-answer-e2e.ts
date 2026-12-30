@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
-import { idleAgentBrowser, installFakeAgent, readJsonl, xorCipher } from "./provider-fakes/host";
+import { idleAgentBrowser, installFakeAgent, readJsonl, waitForProvider, xorCipher } from "./provider-fakes/host";
+import { isIdle } from "./wait-for";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/acp-cut-answer-e2e");
 const SECOND_MESSAGE = "Second question.";
@@ -24,6 +25,7 @@ interface CaseOptions {
   others?: string;
   kind?: "chat" | "routine" | "teammate" | "channel";
   custom?: boolean;
+  copilot?: boolean;
   devin?: boolean;
   stop?: boolean;
   noRestart?: boolean;
@@ -129,12 +131,28 @@ const CASES: Record<string, CaseOptions> = {
     sharedProcessEnds: true,
   },
   "own-process-shared-ends-silent": { message: "HOLD-SILENT please", env: OWN_PROCESS, sharedProcessEnds: true },
+  copilot: { message: "CUT-PARTIAL please", custom: true, copilot: true },
+  "copilot-tools": { message: "CUT-TOOLS please", custom: true, copilot: true },
+  "copilot-four": {
+    message: "CUT-PARTIAL please",
+    env: { FAKE_CUTS: "9", FAKE_CONTINUES: "1" },
+    agents: 4,
+    custom: true,
+    copilot: true,
+  },
+  "copilot-shared-ends": {
+    message: "HOLD-PARTIAL please",
+    env: { FAKE_CUTS: "0" },
+    custom: true,
+    copilot: true,
+    sharedProcessEnds: true,
+  },
 };
 
 async function runCase(name: string, options: CaseOptions): Promise<CaseResult> {
   const root = await mkdtemp(join(tmpdir(), `openbot-acp-cut-${name}-`));
   const log = join(root, "requests.jsonl");
-  const executable = join(root, options.devin ? "devin" : "opencode");
+  const executable = join(root, options.devin ? "devin" : options.copilot ? "copilot" : "opencode");
   process.env.HOME = root;
   if (options.devin) process.env.OPENBOT_DEVIN_PATH = executable;
   else if (!options.custom) process.env.OPENBOT_OPENCODE_PATH = executable;
@@ -187,20 +205,10 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
     errorCodes.push(event.code);
     if (event.agentId) errors.push(event.message);
   });
-  const waitFor = async <T>(label: string, read: () => T | null | undefined | false | Promise<T | false>) => {
-    const deadline = Date.now() + 40_000;
-    for (;;) {
-      const value = await read();
-      if (value) return value;
-      if (Date.now() > deadline) throw new Error(`${name}: timed out waiting for ${label}.`);
-      await new Promise((done) => setTimeout(done, 50));
-    }
-  };
+  const waitFor = <T>(label: string, read: () => T | null | undefined | false | Promise<T | false>) =>
+    waitForProvider(`${name}: ${label}`, read, 40_000, 50);
   const records = () => readJsonl<{ event: string; pid: number; text?: string }>(log).catch(() => []);
-  const idle = (agentId: string) =>
-    mailbox
-      .listQueue(agentId)
-      .deliveries.every((delivery) => !["queued", "starting", "running"].includes(delivery.status));
+  const idle = (agentId: string) => isIdle(mailbox, agentId);
   try {
     await runCauseEffect(agents.initialize());
     const ids: string[] = [];
@@ -311,7 +319,7 @@ async function runCase(name: string, options: CaseOptions): Promise<CaseResult> 
       await new Promise((done) => setTimeout(done, 300));
       const started = await records();
       const answering = new Set(started.filter(({ event }) => event === "prompt").map(({ pid }) => pid));
-      const shared = started.find(({ event, pid }) => event === "start" && !answering.has(pid))?.pid;
+      const shared = started.findLast(({ event, pid }) => event === "start" && !answering.has(pid))?.pid;
       assert.ok(shared, "A process with no chat runs.");
       process.kill(shared, "SIGKILL");
     } else await waitFor("the cut", async () => (await records()).some((record) => record.event === "cut"));
@@ -500,6 +508,15 @@ const EXPECTED: Record<string, Partial<CaseResult>> = {
   "own-process-routine": failedRun,
   "own-process-shared-ends": { ...continued, next: "completed" },
   "own-process-shared-ends-silent": { ...refused, partialShown: 0, next: "completed" },
+  copilot: { ...continued, next: "completed" },
+  "copilot-tools": {
+    ...refused,
+    errors: ["Relay stopped before it answered. Send the message again."],
+    partialShown: 0,
+    next: "completed",
+  },
+  "copilot-four": together,
+  "copilot-shared-ends": { ...continued, next: "completed" },
 };
 const results: Record<string, CaseResult | string> = {};
 const failures: string[] = [];

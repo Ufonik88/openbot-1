@@ -69,9 +69,17 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google, OpenBot'un okuyamadığı bir yanıt gönderdi. Tekrar deneyin.",
   "error.voice.geminiLive.connectionLost":
     "Gemini canlı ses bağlantısı koptu. Yeniden başlatmak için mikrofonun sesini açın.",
+  "error.voice.server.routeOff": "Ses sunucusu bunun için ayarlanmamış. Ayarlar → Ses bölümünü kontrol edin.",
+  "error.voice.server.keyRefused": "{host} API anahtarını reddetti.",
+  "error.voice.server.invalidAnswer": "{host} OpenAI uyumlu bir yanıt göndermedi.",
+  "error.voice.server.invalidAudio":
+    "{host}, OpenBot'un çalamadığı bir ses gönderdi. WAV gönderen bir sunucu kullanın.",
+  "error.voice.server.tooLarge": "{host} adresinden gelen yanıt çok büyük.",
   "error.voice.server.modelUnsupported":
     "{host}, {model} ile yazıya dökemiyor. Ayarlar → Ses bölümünde ses sunucusu için başka bir dikte modeli seçin.",
   "error.voice.server.speechModelUnsupported":
     "{host}, {model} ile yanıtları sesli okuyamıyor. Ayarlar → Ses bölümünde ses sunucusu için başka bir sesli yanıt modeli seçin.",
   "error.voice.server.noModels": "{host} dikte veya sesli yanıtlar için model sunmuyor. Adresi kontrol edin.",
+  "error.voice.server.httpsRequired":
+    "iOS, {host} ile http:// bağlantısına izin vermiyor. Bir https:// adresi kullanın.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -20,11 +20,14 @@ import {
   OPENCODE_RECOMMENDED_FREE_MODELS,
   savedCustomModelId,
 } from "@openbot/contracts/ipc";
-import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { Clock, Effect, Result, Semaphore } from "effect";
-import { isMissingFileError } from "../backend/file-errors";
+import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { createOpenBotLogger } from "@openbot/logging";
+import { Clock, Effect, Semaphore } from "effect";
 import { MODEL_EFFORT_VARIANT, openCodeModelFiles } from "../backend/opencode-model-inputs";
-import { type PreferenceFileFailure, readPreferenceFile, writePreferenceFile } from "./preference-file";
+import { readVersionedJsonFile, type VersionedJsonFormat } from "../backend/versioned-json-store";
+import { writePreferenceFile } from "./preference-file";
+
+const logger = createOpenBotLogger("model-visibility");
 
 const SHORT_LIST = 12;
 const NEWEST_FAMILIES = 12;
@@ -380,22 +383,31 @@ export interface ModelVisibilityOptions {
   openRouterToolOnlyModels?(): Effect.Effect<ReadonlySet<string>>;
 }
 
+function offeredModels(models: readonly AgentModelOption[], provider: AgentProviderRef): AgentModelOption[] {
+  return models.filter((model) => model.provider === provider && model.listing !== "kept");
+}
+
 export class ModelVisibility {
   readonly #options: ModelVisibilityOptions;
+  #writePath: string;
   #hidden = new Map<string, ReadonlySet<string>>();
   #writes = Semaphore.makeUnsafe(1);
 
   constructor(options: ModelVisibilityOptions) {
     this.#options = options;
+    this.#writePath = options.path;
   }
 
-  load(): Effect.Effect<void, PreferenceFileFailure> {
+  load(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const loaded = yield* Effect.result(readPreferenceFile(this.#options.path, decodeHidden));
-      if (Result.isSuccess(loaded)) {
-        if (loaded.success) this.#hidden = loaded.success;
-      } else if (!isMissingFileError(loaded.failure.cause) && !(loaded.failure.cause instanceof SyntaxError))
-        return yield* loaded.failure;
+      const loaded = yield* readVersionedJsonFile(this.#options.path, MODEL_VISIBILITY_FORMAT);
+      this.#writePath = loaded.writePath;
+      if (loaded.value) this.#hidden = loaded.value;
+      if (loaded.state !== "loaded" && loaded.state !== "missing")
+        logger.warn("The saved list of turned-off models did not load normally.", {
+          state: loaded.state,
+          restored: loaded.value !== null,
+        });
     });
   }
 
@@ -415,7 +427,7 @@ export class ModelVisibility {
     for (const entry of models) if (entry.hidden.length > 0) next.set(entry.provider, new Set(entry.hidden));
     yield* this.#writes.withPermit(
       Effect.uninterruptible(
-        writePreferenceFile(this.#options.path, encodeHidden(next)).pipe(
+        writePreferenceFile(this.#writePath, encodeHidden(next)).pipe(
           Effect.tap(() =>
             Effect.sync(() => {
               this.#hidden = next;
@@ -459,7 +471,7 @@ export class ModelVisibility {
   ) {
     const listed = this.#options.listModels();
     const hiddenToolOnly = yield* this.#unusedToolOnly(listed);
-    const models = listed.filter((model) => model.provider === provider && !hiddenToolOnly(model));
+    const models = offeredModels(listed, provider).filter((model) => !hiddenToolOnly(model));
     const hidden = this.#hidden.get(provider);
     const visibility: ProviderModelVisibility = {
       provider,
@@ -483,9 +495,8 @@ export class ModelVisibility {
           if (requested === null) next.delete(change.provider);
           else {
             const listed = new Set(
-              this.#options
-                .listModels()
-                .filter((model) => model.provider === change.provider && !hiddenToolOnly(model))
+              offeredModels(this.#options.listModels(), change.provider)
+                .filter((model) => !hiddenToolOnly(model))
                 .map((model) => model.id),
             );
             const on = new Set(requested);
@@ -494,7 +505,7 @@ export class ModelVisibility {
             if (hidden.size > 0) next.set(change.provider, hidden);
             else next.delete(change.provider);
           }
-          yield* writePreferenceFile(this.#options.path, encodeHidden(next));
+          yield* writePreferenceFile(this.#writePath, encodeHidden(next));
           this.#hidden = next;
         }),
       ),
@@ -508,6 +519,7 @@ export class ModelVisibility {
   >(this: ModelVisibility, models: readonly Model[]) {
     const providers = new Map<string, Model[]>();
     for (const model of models) {
+      if (model.listing === "kept") continue;
       const listed = providers.get(model.provider);
       if (listed) listed.push(model);
       else providers.set(model.provider, [model]);
@@ -522,9 +534,10 @@ export class ModelVisibility {
     const now = yield* Clock.currentTimeMillis;
     return models.flatMap((listed): Model[] => {
       const model = withCatalogInputs(listed, lookup);
+      const used = inUse.has(modelKey(model.provider, model.id));
+      if (model.listing === "kept") return used ? [model] : [];
       const picker = pickers.get(model.provider);
       if (!picker) return [model];
-      const used = inUse.has(modelKey(model.provider, model.id));
       if (hiddenToolOnly(model)) return [];
       if (picker.hidden.has(model.id)) return used ? [{ ...model, listing: "kept" }] : [];
       if (model.listing === "older" || !picker.byDefault.has(model.id))
@@ -578,8 +591,14 @@ function withCatalogInputs<Model extends { provider: string; id: string; inputs?
   return inputs ? { ...model, inputs } : model;
 }
 
-function decodeHidden(parsed: unknown): Map<string, ReadonlySet<string>> | null {
-  if (!isDynamicRecord(parsed) || parsed.version !== 1 || !isDynamicRecord(parsed.providers)) return null;
+const MODEL_VISIBILITY_FORMAT: VersionedJsonFormat<Map<string, ReadonlySet<string>>> = {
+  current: 1,
+  keepLastGood: true,
+  releases: { 1: decodeHidden },
+};
+
+function decodeHidden(parsed: DynamicRecord): Map<string, ReadonlySet<string>> {
+  if (!isDynamicRecord(parsed.providers)) throw new Error("Invalid model visibility state.");
   const hidden = new Map<string, ReadonlySet<string>>();
   for (const [provider, entry] of Object.entries(parsed.providers)) {
     if (!isDynamicRecord(entry) || !Array.isArray(entry.hidden)) continue;

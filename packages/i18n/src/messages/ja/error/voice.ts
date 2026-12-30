@@ -72,10 +72,18 @@ export const messages = {
   "error.voice.geminiLive.badAnswer": "Google から OpenBot が読み取れない応答が届きました。もう一度お試しください。",
   "error.voice.geminiLive.connectionLost":
     "Gemini ライブ音声の接続が切れました。マイクのミュートを解除すると再開します。",
+  "error.voice.server.routeOff": "音声サーバーはこの用途に設定されていません。設定 → 音声 を確認してください。",
+  "error.voice.server.keyRefused": "{host} が API キーを拒否しました。",
+  "error.voice.server.invalidAnswer": "{host} は OpenAI 互換の応答を返しませんでした。",
+  "error.voice.server.invalidAudio":
+    "{host} が送った音声を OpenBot は再生できません。WAV を送るサーバーを使ってください。",
+  "error.voice.server.tooLarge": "{host} の応答が大きすぎます。",
   "error.voice.server.modelUnsupported":
     "{host} は {model} で文字起こしできません。設定 → 音声 で、音声サーバーの別の音声入力モデルを選んでください。",
   "error.voice.server.speechModelUnsupported":
     "{host} は {model} で返信を読み上げられません。設定 → 音声 で、音声サーバーの別の読み上げモデルを選んでください。",
   "error.voice.server.noModels":
     "{host} には音声入力や読み上げに使えるモデルがありません。アドレスを確認してください。",
+  "error.voice.server.httpsRequired":
+    "iOS では {host} への http:// 接続が許可されていません。https:// のアドレスを使ってください。",
 } as const satisfies PartialTranslation<typeof source>;
